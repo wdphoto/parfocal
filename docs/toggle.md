@@ -1,4 +1,4 @@
-# Parfocal v0.0.1 candidate — local Mac action
+# Parfocal — local Mac action
 
 The questionnaire calls for one command-palette toggle for the active Rex tab,
 not a global shortcut or an always-on service. Startup persistence is deferred.

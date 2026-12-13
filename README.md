@@ -6,7 +6,7 @@ An experimental vertical accordion for Superlogical Rex. The focused terminal
 gets roughly 80% of its column. Its neighbors stay visible, in order, with
 their original processes. Each column remembers its own selection.
 
-**v0.0.1 candidate: a tab-scoped Rex action with automatic layout discovery.**
+**v0.0.2: a tab-scoped Rex action with automatic layout discovery.**
 The script-local action passed in disposable Mac windows. The installed
 command palette path is not yet verified. No login service or startup activation. Open
 [the interactive prototype](prototypes/accordion.html), press 3 for two
@@ -22,6 +22,9 @@ terminal divider moves will be discrete.
 - [Automated focus tests and results](docs/focus-tests.md)
 - [Terminal workload results and reproduction](docs/workloads.md)
 - [Changelog](CHANGELOG.md)
+
+During early development, each completed milestone advances `0.0.N` by one.
+Individual commits stay under [Unreleased](CHANGELOG.md#unreleased) until then.
 
 ## Timed controller tests
 

@@ -7,6 +7,8 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [0.0.2] - 2026-12-12
+
 ### Added
 
 - Same-window recording tours with empty shells, beat timing, a live macOS
@@ -18,7 +20,7 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - The recorder tracks a verified Rex window by process and window ID after
   initial title matching, so terminal title changes no longer break capture.
 
-## [0.0.1-rc.1] - 2026-12-12
+## [0.0.1] - 2026-12-12
 
 ### Added
 
@@ -31,5 +33,6 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - Geometry, lifecycle, mixed-stack and terminal workload tests, plus
   research on Rex compatibility, motion and module loading.
 
-[Unreleased]: https://github.com/wdphoto/parfocal/compare/v0.0.1-rc.1...HEAD
-[0.0.1-rc.1]: https://github.com/wdphoto/parfocal/tree/v0.0.1-rc.1
+[Unreleased]: https://github.com/wdphoto/parfocal/compare/v0.0.2...HEAD
+[0.0.2]: https://github.com/wdphoto/parfocal/compare/v0.0.1...v0.0.2
+[0.0.1]: https://github.com/wdphoto/parfocal/tree/v0.0.1
