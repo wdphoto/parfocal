@@ -1,5 +1,7 @@
 # Rex compatibility — 2026-12-13
 
+Status recheck (2026-12-13): `gh` confirms [Parfocal main](https://github.com/wdphoto/parfocal/commit/a8aaa0248bef86e0d168f20ea2fa2675ddad1e27) at v0.0.5. No change to the running build, CLI/server versions, latest MCP releases, community example or action context below. Live actions list the toggle and both presets; no UI tests rerun.
+
 ## Mac resize shortcuts — 2026-12-13
 
 Rechecked the installed skill, running Mac build 2275 (PID via `lsappinfo`),
