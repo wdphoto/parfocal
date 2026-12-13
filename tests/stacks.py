@@ -74,7 +74,7 @@ def exercise(sid, work, label):
             r = w['layers'][0]['layout']['split']
             assert r['ratio']==initial['ratio'] and r['split_id']==initial['split_id']
             assert r[sides[1-i]]==untouched, ('cross-column write',phase,i)
-            assert w['focused_block_id']==target, (phase,'unexpected focus')
+            assert w['focused_block_id']==target, (phase,'unexpected focus',target,w['focused_block_id'],parts(r[sides[i]]),sizes(ids),tty(ids))
             weights = parts(r[sides[i]])
             assert [x for x,_ in weights]==ids
             share = dict(weights)[target]
@@ -83,11 +83,13 @@ def exercise(sid, work, label):
                 time.sleep(.12)
                 rows = sizes(ids)
                 virtual = sum(rows)+4*len(ids)
-                if rows and min(rows)>=6 and max(rows)>max(v for x,v in zip(ids,rows) if x!=target) and all(
-                        abs(row+4-weight*virtual)<=2 for row,(_,weight) in zip(rows,weights)):
+                if rows and min(rows)>=(3 if len(ids)>=4 else 6) and rows[ids.index(target)]>max(v for x,v in zip(ids,rows) if x!=target) and all(
+                        abs(row+4-weight*virtual)<=(3 if len(ids)>=4 else 2) for row,(_,weight) in zip(rows,weights)):
                     if all(t is None or t==row for row,t in zip(rows,tty(ids))):
                         break
             if time.monotonic()>end:
+                if lock.with_suffix('.log').exists():
+                    print(lock.with_suffix('.log').read_text()[-600:])
                 raise AssertionError((phase,i,len(ids),ids.index(target),[round(v,3) for _,v in weights],sizes(ids),tty(ids),lock.exists()))
             time.sleep(.08)
         results.append((len(ids),round(share,3),rows))
@@ -101,10 +103,20 @@ def exercise(sid, work, label):
     try:
         toggle()
         check(1,initial['before'],cols[1][-1],'start')
+        if 'rapid' in sys.argv[3:]:
+            # No settle waits between splits. Compare the final server focus,
+            # ordered weights, owned terminal sizes and PTY WINCH samples.
+            ids = cols[1]
+            for _ in range(3):
+                ids.append(split(ids[-1]))
+            check(1,initial['before'],ids[-1],'rapid')
+            for x in reversed(ids[:-1]): visit(1,x)
+            print('PASS: rapid five-pane build and four upward focus transitions',results[-5:])
+            return
         for i in (0,1):
             ids = cols[i]
             added = []
-            for n in (2,3,4,3,2):
+            for n in (2,3,4,5,4,3,2):
                 if n!=len(ids):
                     other = root()[sides[1-i]]
                     if n>len(ids):
@@ -142,9 +154,10 @@ def exercise(sid, work, label):
         for _ in range(45):
             if not lock.exists(): break
             time.sleep(.05)
-        assert not lock.exists() and root()==initial, 'restore mismatch'
+        restored = root()
+        assert not lock.exists() and restored==initial, ('restore mismatch',lock.exists(),initial,restored)
         print('PASS:',len(results),'checks; exact restoration')
-        for n in (2,3,4):
+        for n in (2,3,4,5):
             print(n,'panes:',sorted({(s,tuple(sorted(rows,reverse=True))) for count,s,rows in results if count==n}))
     finally:
         if lock.exists():
@@ -152,5 +165,27 @@ def exercise(sid, work, label):
             window()
             time.sleep(.35)
 
+def sized(sid, work, label):
+    import subprocess as sp
+    def frame(*args):
+        return list(map(int,sp.check_output([work/'window',label,'frame',*map(str,args)],text=True).split()))
+    original = frame()
+    cx,cy,w,h = original[4:]
+    width,height = {'720p':(1280,720),'1080p':(1920,1080)}[sys.argv[2]]
+    assert width<=w and height<=h
+    target = [cx-width//2,cy-height//2,width,height]
+    try:
+        for _ in range(3):
+            frame(*target)
+            time.sleep(.6)
+            actual = frame()[:4]
+            if actual==target: break
+        assert actual==target,(actual,target)
+        exercise(sid,work,label)
+    finally:
+        frame(*original[:4])
+
+
 if __name__=='__main__':
-    visible(sys.argv[1],sys.argv[2] if len(sys.argv)>2 else 'normal',exercise)
+    size = sys.argv[2] if len(sys.argv)>2 else 'normal'
+    visible(sys.argv[1],size,sized if size in ('720p','1080p') else exercise)

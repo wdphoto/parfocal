@@ -1,0 +1,51 @@
+"""Crash the real toggle wrapper and a fake CLI in an isolated HOME."""
+import os
+import signal
+import subprocess
+import tempfile
+import time
+from pathlib import Path
+
+
+def wait(predicate):
+    for _ in range(150):
+        if predicate():
+            return
+        time.sleep(.02)
+    raise AssertionError('toggle timeout')
+
+
+with tempfile.TemporaryDirectory() as tmp:
+    home = Path(tmp)
+    lock = home/'Library/Caches/parfocal/session-tab'
+    cli = home/'fake-rex'
+    cli.write_text('''#!/bin/sh
+case "$*" in *" -e "*) exit 0;; esac
+echo $$ >> "$HOME/starts"
+while [ ! -f "$HOME/release" ]; do sleep .05; done
+''')
+    cli.chmod(0o700)
+    cmd = ['/bin/sh', 'lua/toggle.sh', str(cli), 'lua', 'session', 'tab']
+    env = dict(os.environ, HOME=tmp)
+    starts = home/'starts'
+    for generation in (1, 2):
+        proc = subprocess.Popen(cmd, env=env, start_new_session=True)
+        try:
+            wait(lambda: starts.exists() and len(starts.read_text().split()) == generation)
+            assert not (lock/'stop').exists()
+            if generation == 1:
+                proc.kill()
+                proc.wait()
+            subprocess.run(cmd, env=env, check=True, timeout=2)
+            assert (lock/'stop').exists() and len(starts.read_text().split()) == generation
+            if generation == 2:
+                (home/'release').touch()
+                assert proc.wait(timeout=2) == 0 and not lock.exists()
+        finally:
+            try:
+                os.killpg(proc.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+            proc.wait()
+            time.sleep(.15)
+    print('PASS: orphan exclusion, crash recovery, stop and cleanup')

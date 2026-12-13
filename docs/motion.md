@@ -1,6 +1,12 @@
 # Stack transitions and motion — 2026-12-12
 
-## Live Mac sweep
+## December 13 follow-up
+
+See [validation results](validation.md) for the current four/five-pane policy,
+720p and 1080p sweeps, and rendered Snappy/Natural/Off comparison. The
+measurements below predate those changes.
+
+## December 12 live Mac sweep
 
 Run sequentially from the checkout on the [checked baseline](rex-compatibility.md):
 

@@ -130,6 +130,25 @@ close(geometry.adaptive(.8,36,2,6),.75)
 close(geometry.adaptive(.8,32,3,6),.5)
 local reset = apply(second,assert(geometry.restore(second,columns,'a')))
 same(reset.split.before,left); same(reset.split.after,second.split.after)
+
+-- Kaiju: two columns above a full-width bottom pane. Resizing one stack
+-- must not change the other stack, bar height, or left/right divider.
+local banded = split('band',columns,leaf('bar'),.825)
+local band_index = assert(geometry.index(banded))
+assert(#band_index.columns == 3 and band_index.columns[3].ids[1] == 'bar')
+assert(band_index.splits.band and not band_index.column_of_split.band)
+assert(band_index.column_of_split.cd == band_index.by_id.c)
+assert(#assert(geometry.plan(banded,'bar')) == 0)
+local grown = apply(banded,assert(geometry.plan(banded,'d')))
+close(grown.split.ratio,.825)
+close(grown.split.before.split.ratio,.42)
+same(grown.split.before.split.before,left)
+close(grown.split.before.split.after.split.ratio,.2)
+grown.split.ratio = .71 -- drag the bar while a stack is expanded
+local restored = apply(grown,assert(geometry.restore(grown,banded,'d')))
+same(restored,split('band',columns,leaf('bar'),.71))
+assert(#assert(geometry.restore(grown,banded,'bar')) == 0)
+
 assert(#geometry.plan(split('ab',a,b,0.8+1e-11),'a') == 0)
 assert(#geometry.plan(split('ab',a,b,0.8+1e-6),'a') == 1)
 assert(not geometry.restore(second,first.split.before,'b'))
@@ -141,7 +160,9 @@ end
 local cycle = split('cycle',a,b)
 cycle.split.after = cycle
 for _, bad in ipairs({{},cycle,split('x',a,a),split('x',a,nil),split('x',a,b,1),
-  split('x',a,b,0.5,'diagonal'),split('x',columns,leaf('e')),
+  split('x',a,b,0.5,'diagonal'),split('x',leaf('e'),columns),
+  split('x',columns,leaf('c')),split('x',columns,split('foot',leaf('e'),leaf('f'))),
+  split('nested',banded,leaf('e'),0.5,'horizontal'),
   split('ab',left,c),split('x',a,leaf('')), {block_id='a',split=left.split}}) do
   assert(not geometry.plan(bad,'a'))
 end

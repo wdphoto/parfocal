@@ -78,13 +78,66 @@ def test(sid, label, n, anchor):
     print('PASS:', n, 'panes, split', anchor, 'all targets and restores')
 
 
+def bottom_bar(sid, label):
+    def call(method, **args):
+        return json.loads(rex('api', 'call', '-s', sid, 'session.' + method, json.dumps(args)))
+
+    def snapshot():
+        view = call('view')
+        assert view['session_id'] == sid and view['label'] == label
+        window, = view['windows']
+        layer, = window['layers']
+        assert layer['kind'] == 'tiled'
+        return view['revision'], window['focused_block_id'], layer['layout']
+
+    left = snapshot()[1]
+    bar = rex('split', '-s', sid, '-b', left, '--split=below', '--ratio=18', *CHILD)
+    top = rex('split', '-s', sid, '-b', left, '--split=right', *CHILD)
+    bottom = rex('split', '-s', sid, '-b', top, '--split=below', *CHILD)
+    _, _, original = snapshot()
+    outer = original['split']
+    columns = outer['before']['split']
+    right = columns['after']['split']
+    assert outer['direction'] == 'vertical' and outer['after']['block_id'] == bar
+    assert columns['direction'] == 'horizontal' and columns['before']['block_id'] == left
+    assert right['before']['block_id'] == top and right['after']['block_id'] == bottom
+    for target in (top, bottom, bar, left):
+        call('focus_block', block_id=target)
+        rev, focus, tree = snapshot()
+        assert focus == target and tree == original
+        plan = json.loads(rex('do', '-s', sid, '-e', PLAN, '--args',
+                              json.dumps({'path': str(Path('lua').resolve())}), '--json'))
+        assert plan['revision'] == rev
+        if target in (bar, left):
+            assert plan['count'] == 0
+            continue
+        assert plan['count'] == 1
+        op, = plan['ops']
+        assert op['split_id'] == right['split_id']
+        assert op['ratio'] == (.8 if target == top else 1-.8)
+        for key in ('ratio', 'previous'):
+            assert snapshot()[:2] == (rev, target)
+            result = call('resize_pane', direction='vertical', before_block_id=top,
+                          after_block_id=bottom, ratio=op[key])
+            rev, focus, tree = snapshot()
+            assert rev == result['revision'] and focus == target
+            band = tree['split']
+            upper = band['before']['split']
+            assert band['ratio'] == outer['ratio'] and band['after'] == outer['after']
+            assert upper['ratio'] == columns['ratio'] and upper['before'] == columns['before']
+            assert upper['after']['split']['ratio'] == op[key]
+        assert tree == original
+    print('PASS: Kaiju-style bottom bar, real Rex divider resolution and exact restores')
+
+
 if __name__ == '__main__':
-    for n, anchor in [(2,'first'), (3,'first'), (3,'last')]:
+    fixtures = [(test, (2, 'first')), (test, (3, 'first')), (test, (3, 'last')), (bottom_bar, ())]
+    for exercise, args in fixtures:
         label = 'pf-dividers-' + uuid.uuid4().hex
         sid = rex('new', label, *CHILD)
         if not sid.startswith('session:'):
             raise RuntimeError(sid)
         try:
-            test(sid, label, n, anchor)
+            exercise(sid, label, *args)
         finally:
             rex('kill', sid)

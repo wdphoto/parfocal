@@ -7,6 +7,42 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [0.0.5] - 2026-12-13
+
+### Fixed
+
+- Allow tiled panes to expand with minimized floats present; visible floats still pause writes.
+- Reuse managed controller directories after crashes without taking a live lock.
+- Preserve manual divider edits across refocus and disable.
+- Identify ordinary Rex Mac windows for the optional 16:9 presets even when
+  Rex doesn't expose an Accessibility identifier.
+
+### Added
+
+- Kaiju-style layouts with a full-width bottom terminal under independent
+  accordion columns. Parfocal leaves the bar height and column widths under
+  user control while the native window resizes.
+- [Optional Mac presets](docs/resize-presets.md) for 1280×720 and 1920×1080
+  with shared restoration of the original window frame.
+- Crash, shared-session, tab lifecycle and Vim/offline Pi soak tests.
+  See [live results and remaining risks](docs/validation.md).
+
+## 0.0.4 - 2026-12-13
+
+### Added
+
+- Window-only comparison of Snappy, Natural and Off. Keep one instant write
+  per changed divider; no synthetic easing or preference changes at runtime.
+
+## 0.0.3 - 2026-12-13
+
+### Changed
+
+- Reflow visited columns on terminal size notifications without idle polling.
+- Use compact sizing from four panes, retain larger neighbors for pairs and triples.
+- Allow more time for new terminals to settle and handle disappearing panes
+  during size sampling. Exercise both nesting orders through five panes.
+
 ## [0.0.2] - 2026-12-12
 
 ### Added
@@ -33,6 +69,7 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - Geometry, lifecycle, mixed-stack and terminal workload tests, plus
   research on Rex compatibility, motion and module loading.
 
-[Unreleased]: https://github.com/wdphoto/parfocal/compare/v0.0.2...HEAD
+[Unreleased]: https://github.com/wdphoto/parfocal/compare/v0.0.5...HEAD
+[0.0.5]: https://github.com/wdphoto/parfocal/compare/v0.0.2...v0.0.5
 [0.0.2]: https://github.com/wdphoto/parfocal/compare/v0.0.1...v0.0.2
 [0.0.1]: https://github.com/wdphoto/parfocal/tree/v0.0.1

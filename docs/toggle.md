@@ -29,23 +29,42 @@ config, reload, login item or shortcut is needed for the test below.
 `lua/action.lua` checks the action context and launches `lua/toggle.sh` via
 `rex.exec.start` with detach. Each enabled tab has a shell wrapper and a
 `rex --autostart=false do` Lua listener, not a visible terminal. A private
-`~/Library/Caches/parfocal/SESSION-WINDOW` directory acts as a lock. A second
+`~/Library/Caches/parfocal/SESSION-WINDOW` directory holds control markers. System Perl takes an advisory flock on a
+persistent sibling `.guard` file inherited by the shell and CLI. Never unlink
+the guard. An unlocked directory with a `managed` marker can be reused after
+a crash; unmarked legacy directories are treated as potentially live. A second
 invocation creates a stop marker and attaches a read-only CLI to wake the
 listener via `client_connected`. There is no idle polling. Normal exit removes
 the lock. Errors may leave a sibling `.log` file with CLI diagnostics.
 
-The controller discovers all tiled terminal columns. It prefers 80% with a
-six-row neighbor target. Compatible changes rebase the saved layout; retained
+The controller discovers all tiled terminal columns, including columns above
+[a single full-width bottom terminal](resize-presets.md#kaiju-style-layout).
+The width and bottom-bar dividers stay under user control. It prefers 80% with a
+six-row neighbor target for two or three panes. Four or more use a 90%
+ceiling and a three-row target. The controller debounces terminal size events
+for 240 ms, ignoring rounding changes of up to two total rows and leaving
+manual edits alone until focus changes. Compatible changes rebase the saved layout; retained
 vertical split IDs keep their original ratio only while still managed. A new
 split starts with its observed ratio. Changed columns forget their previous
-focus; unchanged columns keep theirs. Zoom, floating layers and inactive tabs
+focus; unchanged columns keep theirs. Minimized floats are ignored. Zoom, visible floating layers and inactive tabs
 suspend writes. Extra non-CLI clients suspend writes; CLI writers cannot be
 excluded. The original app detaching ends the runner without restoration.
 Unsupported trees or API errors stop it. There is no recovery journal: forced
-termination may leave ratios or a stale lock. Never remove a lock while a
+termination may leave ratios; restarting takes a fresh baseline. Manual
+edits become the restoration baseline even after another focus change. Never remove a lock while a
 runner is alive. Avoid competing writers, remote servers and shared sessions.
 
-## Evidence — 2026-12-12
+## Evidence — 2026-12-13
+
+The [live palette and recovery checks](validation.md) used a temporary
+configuration. The original file was restored and reloaded. After the separate
+palette-only installation, `python3 -B tests/toggle.py CLIENT --installed`
+reproduced startup failure with a minimized float. The fixed installed action
+passed activation, focus changes, pause while visible, resume on minimize,
+exact restoration and re-enable. This test invokes the registered action via
+CLI with palette origin, not the GUI search field.
+
+## Earlier evidence — 2026-12-12
 
 ```sh
 python3 -B tests/toggle.py CLIENT
@@ -61,7 +80,7 @@ retries for unowned terminal sizes. It checks enable, disable, re-enable,
 adding a third pane while managed, and restoring the surviving and new split.
 This is a **script-local** action, not a live installed palette selection.
 Sharing and app departure were tested with a simulated Rex API, not two Macs.
-Moving and closing panes under management still need live tests.
+Closing panes has since been exercised in the live stack sweep; arbitrary moves remain unverified.
 
 ### Motion benchmark: keep instant changes
 

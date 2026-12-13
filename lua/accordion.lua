@@ -7,7 +7,7 @@ local manifest = args.columns
 if not discover and not manifest then manifest = {{assert(args.top), assert(args.bottom)}} end
 local minimum = assert(tonumber(args.minimum_rows or 0))
 assert(minimum >= 0 and minimum == math.floor(minimum))
--- Optional dense-stack experiment. Normal toggle keeps the six-row policy.
+-- Demo overrides can opt into dense sizing from four panes.
 local dense = args.dense_rows and assert(tonumber(args.dense_rows))
 assert(not dense or (dense >= 1 and dense == math.floor(dense)))
 assert(discover or (type(manifest) == 'table' and #manifest > 0))
@@ -19,12 +19,14 @@ assert((seconds and seconds > 0 and seconds <= 120) or
   (discover and not seconds and type(args.control) == 'string'))
 assert(assert(rex.session.view{}).session_id == sid, 'listener session mismatch')
 local original, layer_id, app_id
-local selected, applied = {}, {}
+local selected, applied, heights, manual = {}, {}, {}, {}
 local seen, pending, stopped = -1, nil, false
 local suspended = false
 local reads, writes, events = 0, 0, 0
 
 local function log(message)
+  -- Detached controllers keep failure diagnostics, not a permanent activity log.
+  if args.control and not stopped and not message:match('^reflow stopped') then return end
   print(message)
   io.flush()
 end
@@ -42,9 +44,17 @@ local function snapshot()
   if view.active_window_id ~= wid or window.tiled_zoomed_block_id or window.zoomed_block_id then
     return nil
   end
-  local layers = window.layers or {}
-  if #layers ~= 1 or layers[1].kind ~= 'tiled' then return nil end
-  local layer = layers[1]
+  -- Rex keeps minimized floats in the window even when only tiles are visible.
+  -- Never index or resize their blocks. Visible floats still suspend writes.
+  local layer
+  for _, candidate in ipairs(window.layers or {}) do
+    if candidate.kind == 'tiled' and not layer then
+      layer = candidate
+    elseif candidate.kind ~= 'floating' or candidate.state ~= 'minimized' then
+      return nil, 'Hide floating layers before enabling Parfocal'
+    end
+  end
+  if not layer then return nil, 'Parfocal requires a tiled layer' end
   local root = layer.layout
   local index = assert(geometry.index(root))
   if not discover then
@@ -97,22 +107,34 @@ end
 
 local function target_share(col, owner)
   local preferred, floor = share, minimum
-  if dense and col.count >= 4 then preferred, floor = .90, dense end
+  if dense and col.count >= 4 then preferred, floor = .90, dense
+  elseif discover and col.count >= 4 and floor == 6 then preferred, floor = .90, 3 end
   if floor == 0 or col.count == 1 then return preferred end
   if not owner then return nil, 'unsettled' end
   local rows = {}
   for _, id in ipairs(col.ids) do
-    local size = assert(rex.call('com.superlogical.terminal.size',
-      {session_id=sid, block_id=id, args={}}))
+    local size, err = rex.call('com.superlogical.terminal.size',
+      {session_id=sid, block_id=id, args={}})
+    if not size then
+      -- A close may invalidate a leaf between the view and the size read.
+      -- Do not consume the newer revision: its event will rebuild the plan.
+      local view = assert(rex.session.view{session_id=sid})
+      if view.revision > seen then return nil, 'stale' end
+      error(tostring(err))
+    end
     if size.owner ~= owner or not size.rows or size.rows <= 0 then return nil, 'unsettled' end
     rows[id] = size.rows
   end
   local total = geometry.measure(col, rows)
   -- Compact Mac headers can cost nearer three rows; still validate
   -- every leaf against the same split tree before accepting the sample.
-  if not total and dense and col.count >= 4 then total = geometry.measure(col, rows, 3) end
+  if not total and floor <= 3 and col.count >= 4 then total = geometry.measure(col, rows, 3) end
+  -- Rex clamps the two new leaves when splitting an already small pane.
+  if not total and discover and col.count >= 4 then
+    total = geometry.measure(col, rows, 4, 3) or geometry.measure(col, rows, 3, 3)
+  end
   if not total then return nil, 'unsettled' end
-  return geometry.adaptive(preferred, total, col.count, floor)
+  return geometry.adaptive(preferred, total, col.count, floor), nil, total
 end
 
 local function restoration(state)
@@ -128,40 +150,67 @@ end
 
 -- Rebase on a fresh snapshot after a compatible topology change. Carry
 -- original ratios only for surviving vertical splits we still control.
-local function reconcile(state)
-  if not original or geometry.restore(state.root, original, state.focus) then return end
-  local old = assert(geometry.index(original)).splits
+local function mark_manual(index, id)
+  local col = index.column_of_split[id]
+  if col then manual[col.ids[1]] = true end
+end
+
+local function reconcile(state, released)
+  if not original then return end
+  local previous = assert(geometry.index(original))
+  local old = previous.splits
+  if geometry.restore(state.root, original, state.focus) then
+    -- Track repeated manual edits, even during a pause or before first focus.
+    for id, split in pairs(state.index.splits) do
+      if not applied[id] and old[id].ratio ~= split.ratio then
+        old[id].ratio = split.ratio
+        mark_manual(state.index, id)
+      end
+    end
+    return
+  end
   local function copy(node)
     local split = node.split
-    if not split then return {block_id=node.block_id} end
+    if not split then return {block_id=node.block_id}, 1 end
     local id = split.split_id
-    local keep = applied[id] and old[id] and split.direction == 'vertical'
+    local before, left = copy(split.before)
+    local after, right = copy(split.after)
+    -- Rex can rebalance a surviving divider on split (e.g. 4/5). Keep
+    -- the baseline, not ownership: only a subsequent write can reclaim it.
+    local balanced = math.abs(split.ratio - left/(left+right)) < 1e-9
+    local keep = (applied[id] or (released[id] and balanced)) and old[id]
+      and previous.column_of_split[id] and state.index.column_of_split[id]
     return {split={split_id=id, direction=split.direction,
       ratio=keep and old[id].ratio or split.ratio,
-      before=copy(split.before), after=copy(split.after)}}
+      before=before, after=after}}, left+right
   end
-  local previous = assert(geometry.index(original))
   for key in pairs(selected) do
     local before, after = previous.by_id[key], state.index.by_id[key]
     if not before or not after or after.ids[1] ~= key or
         not geometry.restore(after.root, before.root, key) then
-      selected[key] = nil
+      selected[key], heights[key], manual[key] = nil, nil, nil
     end
   end
   original = copy(state.root)
 end
 
-local function update(disable)
-  local start = os.clock()
-  local state = snapshot()
+local function update(disable, reflow)
+  local start, previous_revision = os.clock(), seen
+  local state, unavailable = snapshot()
+  -- A size callback can read a newer focus before its view notification.
+  -- Leave that revision for the normal focus handler.
+  if reflow and seen ~= previous_revision then seen = previous_revision; return 'stale' end
   if not state then
-    assert(original, 'target not active, tiled and unzoomed')
+    assert(original, unavailable or 'Activate the target tab and unzoom its panes before enabling Parfocal')
     return
   end
+  local released = {}
   for id, ratio in pairs(applied) do
     local split = state.index.splits[id]
-    if not split or split.direction ~= 'vertical' or math.abs(split.ratio - ratio) > 1e-9 then
-      applied[id] = nil -- manual edits are no longer ours to undo
+    if not state.index.column_of_split[id] or math.abs(split.ratio - ratio) > 1e-9 then
+      released[id] = true
+      applied[id] = nil
+      mark_manual(state.index, id)
     end
   end
   local app = check_clients(state.owner)
@@ -169,20 +218,30 @@ local function update(disable)
     assert(original, 'requires a single local app')
     return 'suspended'
   end
-  if discover then reconcile(state) end
-  local col = state.index.by_id[state.focus]
+  if discover then reconcile(state, released) end
+  local target = reflow and selected[reflow] or state.focus
+  local col = state.index.by_id[target]
   local key = col.ids[1]
-  if not disable and selected[key] == state.focus then return end
+  if reflow then
+    if not selected[reflow] or key ~= reflow or manual[key] or not heights[key] then return end
+  elseif not disable and selected[key] == target then return end
   if not original then
     original, layer_id, app_id = state.root, state.layer, app
   end
-  local plan
+  local plan, measured
   if disable then
     plan = restoration(state)
   else
-    local wanted, reason = target_share(col, state.owner)
-    if not wanted then return reason end
-    plan = assert(geometry.plan(col.root, state.focus, wanted))
+    local wanted, reason, total = target_share(col, state.owner)
+    if not wanted then
+      -- Remember a too-short stack so the next larger frame can expand it.
+      if total and not reason then selected[key], heights[key] = target, total end
+      return reason
+    end
+    -- Rounding can shift the sum by a row or two after our own writes.
+    if reflow and (not total or math.abs(total - heights[key]) <= 2) then return end
+    plan = assert(geometry.plan(col.root, target, wanted))
+    measured = total
   end
 
   -- Each write can race with focus, a drag or a topology change. Only
@@ -190,11 +249,14 @@ local function update(disable)
   local expected = seen
   for _, op in ipairs(plan) do
     local current = snapshot()
-    if not current or seen ~= expected then return 'stale' end
+    if not current or seen ~= expected then
+      if reflow then seen = expected end
+      return 'stale'
+    end
     if check_clients(current.owner) == false then return 'suspended' end
     assert(current.owner == state.owner and current.focus == state.focus)
     assert(current.index.splits[op.split_id].ratio == op.previous, 'divider changed')
-    selected[key] = nil -- a partial pass must not suppress the next focus
+    if not reflow then selected[key] = nil end
     local result = assert(rex.session.resize_pane{session_id=sid, direction=op.direction,
       before_block_id=op.before_block_id, after_block_id=op.after_block_id, ratio=op.ratio})
     applied[op.split_id], writes = op.ratio, writes + 1
@@ -202,18 +264,25 @@ local function update(disable)
       op.ratio, result.revision, (os.clock()-start)*1000))
     if result.revision ~= expected + 1 then return 'stale' end
     expected = result.revision
+    seen = expected
   end
-  selected[key] = state.focus
+  selected[key], heights[key], manual[key] = target, measured, nil
 end
 
 local retries = 0
 local function run(disable)
   if stopped then return end
   local ok, result = pcall(update, disable)
+  -- A terminal status update can race the final restore. Rebuild once
+  -- from scratch; never replay a stale op or override a changed ratio.
+  if disable and discover and ok and result == 'stale' then
+    ok, result = pcall(update, true)
+    if ok and result == 'stale' then ok, result = false, 'restore revision unstable' end
+  end
   if ok and (result == 'stale' or result == 'unsettled') and not disable then
     retries = retries + 1
-    if retries <= 3 then
-      local wait = result == 'unsettled' and 0.080 * 2^(retries-1) or 0.012
+    if retries <= (result == 'unsettled' and 5 or 3) then
+      local wait = result == 'unsettled' and math.min(.48, 0.080 * 2^(retries-1)) or 0.012
       pending = rex.after(wait, function() pending = nil; run(false) end)
       return
     end
@@ -232,6 +301,27 @@ local function run(disable)
       ok and (result or 'expired') or tostring(result)))
     rex.stop(ok and 0 or 1)
   end
+end
+
+-- Window resizes do not advance session.view.revision. Coalesce terminal
+-- notifications separately so they cannot cancel or delay focus work.
+local resize_timer
+if discover then
+  rex.on('terminal.size_changed', function(ctx)
+    if stopped or ctx.session_id ~= sid or not original then return end
+    if resize_timer then resize_timer:cancel() end
+    resize_timer = rex.after(.24, function()
+      resize_timer = nil
+      if stopped or pending then return end
+      local keys = {}
+      for key in pairs(selected) do keys[#keys+1] = key end
+      for _, key in ipairs(keys) do
+        local ok, result = pcall(update, false, key)
+        if not ok then log('reflow stopped: '..tostring(result)); stopped=true; rex.stop(1); return end
+        if result then return end
+      end
+    end)
+  end)
 end
 
 local queued = 0

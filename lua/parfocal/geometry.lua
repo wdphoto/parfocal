@@ -10,10 +10,11 @@ local function valid_id(x)
   return type(x) == 'string' and x ~= ''
 end
 
--- Horizontal branches separate columns. Once a column begins, every split
--- below it must be vertical. Validate even the branches we won't change.
+-- Horizontal branches separate columns; vertical splits inside them form
+-- stacks. A single root divider may also separate the upper columns from
+-- a full-width bottom pane. Structural dividers are never accordion writes.
 function M.index(root)
-  local blocks, splits, columns = {}, {}, {}
+  local blocks, splits, columns, column_of_split = {}, {}, {}, {}
   local function new_column(node)
     local col = {root=node, ids={}, count=0}
     columns[#columns+1] = col
@@ -34,14 +35,20 @@ function M.index(root)
         or splits[s.split_id] or not fraction(s.ratio) then return false end
     splits[s.split_id] = s
     if s.direction == 'vertical' then
+      if node == root and type(s.before) == 'table' and type(s.before.split) == 'table'
+          and s.before.split.direction == 'horizontal' and type(s.after) == 'table'
+          and s.after.split == nil then
+        return visit(s.before) and visit(s.after)
+      end
       column = column or new_column(node)
+      column_of_split[s.split_id] = column
     elseif s.direction ~= 'horizontal' or column then
       return false
     end
     return visit(s.before, column) and visit(s.after, column)
   end
   if not visit(root) then return nil, 'unsupported or invalid layout' end
-  return {columns=columns, by_id=blocks, splits=splits}
+  return {columns=columns, by_id=blocks, splits=splits, column_of_split=column_of_split}
 end
 
 local function inspect(root, focus)
@@ -55,7 +62,7 @@ end
 -- deriving a new target. Four rows of chrome and two rows of tolerance
 -- are empirical estimates for the local Mac client, not Rex guarantees.
 local chrome = 4
-function M.measure(col, rows, overhead)
+function M.measure(col, rows, overhead, tolerance)
   local padding = overhead or chrome
   local total = 0
   for _, id in ipairs(col.ids) do
@@ -64,7 +71,7 @@ function M.measure(col, rows, overhead)
   end
   local function fits(node, height)
     local s = node.split
-    if not s then return math.abs(rows[node.block_id] + padding - height) <= 2 end
+    if not s then return math.abs(rows[node.block_id] + padding - height) <= (tolerance or 2) end
     return fits(s.before, height*s.ratio) and fits(s.after, height*(1-s.ratio))
   end
   if fits(col.root, total + padding*col.count) then return total end

@@ -67,6 +67,40 @@ def bench(sid, work, app, rate, matrix, client, label, minimum):
         return [tuple(map(int,l.split())) for l in (work/'winch').read_text().splitlines()]
 
     sample_start = len(signals())
+    if not matrix:
+        # Use the production listener, not the timed benchmark fixture.
+        def pids():
+            return [term(block,'process')['child']['pid'] for block in (top,bottom)]
+
+        original = pids()
+        tree = window()['layers'][0]['layout']
+        cmd = ['/bin/sh','lua/toggle.sh',shutil.which('rex'),str(Path('lua').resolve()),sid,wid]
+        listener = sp.Popen(cmd)
+        try:
+            time.sleep(.7)
+            start = time.monotonic()
+            for i in range(60):
+                target = (top,bottom)[i%2]
+                call('session.focus_block',block_id=target)
+                time.sleep(.34)
+                a,b = term(top,'size'),term(bottom,'size')
+                assert (a['rows']>b['rows']) == (target==top) and min(a['rows'],b['rows'])>=6
+                assert MARK in screen(bottom) and listener.poll() is None
+                if i%10==9:
+                    assert pids()==original
+                    for zoom in (True,False):
+                        call('session.zoom_block',block_id=bottom,zoom=zoom)
+                        time.sleep(.35)
+            idle = len(signals())
+            time.sleep(3)
+            assert len(signals())==idle and pids()==original
+            print('soak seconds',round(time.monotonic()-start,1),'60 switches, 6 zoom cycles, stable PIDs and idle')
+        finally:
+            if listener.poll() is None:
+                sp.run(cmd,check=True,timeout=5)
+                assert listener.wait(timeout=5)==0
+        restored = window()['layers'][0]['layout']
+        assert restored==tree, (tree,restored)
     for share,delay,*motion in matrix:
         script_path = 'tests/easing.lua' if motion else 'lua/accordion.lua'
         settle = .37 if motion else .14
@@ -132,7 +166,7 @@ def bench(sid, work, app, rate, matrix, client, label, minimum):
 def main(client, app, rate, mode='smoke', height='normal'):
     assert app in ('vim','pi') and 0 <= int(rate) <= 200
     matrix = {'easing':[(.8,12,ms,steps) for ms,steps in [(0,1),(60,3),(100,5),(150,8),(180,10)]],
-              'smoke':[(.8,12)],'adaptive':[(.8,12)],'ratios':[(s,12) for s in (.6,.7,.75,.8,.85,.9)],
+              'soak':[], 'smoke':[(.8,12)],'adaptive':[(.8,12)],'ratios':[(s,12) for s in (.6,.7,.75,.8,.85,.9)],
               'delays':[(.8,d) for d in (0,8,12,16,25,50)]}[mode]
     minimum = 6 if mode == 'adaptive' else 0
     visible(client, height, lambda sid, work, label: bench(sid,work,app,int(rate),matrix,client,label,minimum))

@@ -1,9 +1,11 @@
 # Independent columns — 2026-12-12
 
 The foreground controller binds to one session, window, tiled layer and ordered
-set of columns. It accepts horizontal splits separating vertical subtrees, not
-horizontal splits inside a vertical column. Block order and split identities
-are checked against the original snapshot. A changed tree stops strict timed fixtures;
+set of columns. It accepts horizontal splits separating vertical subtrees,
+optionally above one full-width bottom terminal. This bottom divider is
+structural, not part of any stack. Other horizontal splits inside vertical
+columns are not supported. Block order and split identities are checked
+against the original snapshot. A changed tree stops strict timed fixtures;
 the [toggle](toggle.md) instead rechecks compatible changes.
 Parfocal never reconstructs it.
 

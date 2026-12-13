@@ -1,4 +1,57 @@
-# Rex compatibility — 2026-12-12
+# Rex compatibility — 2026-12-13
+
+## Mac resize shortcuts — 2026-12-13
+
+Rechecked the installed skill, running Mac build 2275 (PID via `lsappinfo`),
+bundled and PATH CLI 1.0.1 (`fd6318a2`), and connected server 1.0.1 / API 31.
+Live `actions`, `keymap`, and `api describe client.action` confirm both
+resize actions and `alt+cmd+1` / `alt+cmd+2` bindings. The [actions](https://www.superlogical.com/rex/docs/customize/actions#the-run-function)
+context identifies the initiating client, not its native window; [native window
+context](https://discord.com/channels/1546797889009881158/1577901051254804610)
+is an active request, not shipped. Latest MCP Mac build 2338 (`696d1a33`) and
+Server & CLI 1.0.2-preview.3 (`b74a3a36`) unchanged; neither is running here.
+`gh` verified Parfocal upstream `a704595c9d0be91775cb18397b278a5e1d789be7`
+and the [community smart-splits example](https://github.com/rawnly/smart-splits-backend-rex/blob/13950be0566162a54d8e5225dadf6de2399e2ea4/lua/smart-splits-backend-rex/resize.lua)
+at the same pinned SHA; it concerns pane sizes, not native window frames.
+
+Both shortcuts reached the installed helper but it rejected an ordinary,
+non-full-screen Rex window with missing `AXIdentifier` before changing its
+frame. A read-only probe through Rex `exec` confirmed the focused AX window
+matched a WindowServer window by PID, bounds, and title. The fix is in the
+local resize helper, not Parfocal. With approval, both installed palette
+actions passed their native-frame round trips and cross-preset restore in a
+disposable Mac window with Parfocal active. See [measured frames and pane
+sizes](resize-presets.md#verification). The keymap was checked separately;
+synthetic keystrokes were not reliable. No config reload or server restart.
+
+## Preference storage check — 2026-12-13
+
+Rechecked build 2275, bundled/PATH CLI 1.0.1 fd6318a2, server 1.0.1 API 31,
+installed skill, registered toggle, API list, smart-splits HEAD and MCP latest
+Mac/server releases: unchanged. An isolated `config check` with
+`rex.set("parfocal.enabled", true)` reported zero settings and a warning that
+the line has no effect. [Settings](https://www.superlogical.com/rex/docs/customize/config#settings)
+are load-time only. No general extension store found. [Mac metadata](https://discord.com/channels/1546797889009881158/1567398197318389813)
+is deferred; [server metadata](https://discord.com/channels/1546797889009881158/1575169151876735006)
+is an active request, not a release. [Session restore](https://www.superlogical.com/rex/docs/features/session-restore)
+is distinct from extension state; ID stability across server restarts unverified.
+
+Live `rex do --all` supports cross-session [events](https://www.superlogical.com/rex/docs/automate/lua-events);
+terminal.pwd is last reported, not necessarily the current process directory.
+Ollama search and `gh` confirmed community JSON-file examples:
+[muuvmuuv](https://gist.github.com/muuvmuuv/6c3c5ec759a9734a0466287f97296d35/c21a2f155ce5188ab49657999cbe6f7363eebca2)
+and [rex-durable](https://github.com/fazxes/rex-durable/blob/0300f09d455e1bc398419acfa9057af2464cbe24/durable.lua).
+No startup behavior tested or changed.
+
+## Baseline
+
+Milestone review: rechecked running build, both CLIs, connected server, installed skill, server actions/API list and pinned community HEAD below; no change. MCP latest: Mac 2338 (696d1a33), Server & CLI 1.0.2-preview.3 (b74a3a36), not the running versions. [Resize Pane](https://www.superlogical.com/rex/docs/reference/mac-actions#action-pane-resize) is a relative command, not evidence of a resize notification. [Split reset](https://discord.com/channels/1546797889009881158/1567928662911750145) marked completed; pane snapping request 1566806437689299084 active. Neither verifies Parfocal reflow.
+
+Live follow-up: the installed terminal block advertises `size_changed` via
+`session.describe_block`. [Terminal events](https://www.superlogical.com/rex/docs/reference/events#terminal-events)
+use the Lua name `terminal.size_changed`. A native frame change affected rows
+without advancing the session revision. Verified event-driven reflow and the
+temporary palette action on build 2275. See [validation](validation.md).
 
 No version change from the handoff. Running Mac build **2275** independently
 confirmed by lsappinfo against the Rex PID; installed CFBundleVersion also 2275.
