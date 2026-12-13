@@ -1,0 +1,39 @@
+# Local project handoff and runtime state
+/start.md
+/.parfocal/
+.env
+.env.*
+!.env.example
+
+# macOS and editor metadata
+.DS_Store
+._*
+.idea/
+*.swp
+*.swo
+*~
+
+# Python, Swift and Lua build products
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.coverage
+htmlcov/
+.build/
+*.dSYM/
+DerivedData/
+*.luac
+
+# Test, release and recording output
+/build/
+/dist/
+/artifacts/
+/test-results/
+/coverage/
+/recordings/
+*.mov
+*.mp4
+*.log
+*.pid
+*.tmp
