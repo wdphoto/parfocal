@@ -96,7 +96,13 @@ python3 -B tests/workloads.py "$CLIENT" pi 10 soak
   sweep passed after this change. This is not an all-day reliability test.
 - Closing the disposable owner window stopped its listener with status 0.
   Simulated two-app pause/resume passed; live startup was observed refusing
-  an unsafe client/owner state. Neither proves a complete live shared cycle.
-  **Pending:** `python3 -B tests/shared.py "$CLIENT"` with a second real Rex
-  app. Join only the printed test session, wait for the leave instruction, then
-  detach. The harness checks unchanged ratios while shared and resume/restore.
+  an unsafe client/owner state.
+- Kaiju #9 records a live two-app run: all 12 shared samples held steady,
+  focus applied on resume and the original 0.50 ratio returned. The background
+  Mac copy also attached to an existing session, and the harness could not
+  locate the fixture window for cleanup. The disposable session was removed
+  manually. This was not a clean end-to-end pass.
+  **Pending:** run `python3 -B tests/shared.py "$CLIENT"` with a separately
+  connected second app, not another local copy sharing window restoration.
+  Join only the printed session and detach when prompted. Require the final
+  cleanup confirmation as well as the pause, resume and restore checks.
