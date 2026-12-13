@@ -7,6 +7,13 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+Target: **0.0.6 — Daily driver**. [Human test plan and feedback log](docs/daily-driver.md).
+
+### Added
+
+- Remember a manually resized expanded pane's height as a percentage for
+  subsequent selections in that column, until the stack changes or toggle-off.
+
 ## [0.0.5] - 2026-12-13
 
 ### Fixed

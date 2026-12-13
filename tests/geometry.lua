@@ -8,6 +8,14 @@ local function split(id, a, b, ratio, direction)
     ratio = ratio or 0.5, direction = direction or 'vertical'}}
 end
 local function close(a, b) assert(math.abs(a-b) < 1e-8, a .. ' ~= ' .. b) end
+do
+  local tree = split('outer', leaf('a'), split('inner', leaf('b'), leaf('c'), .8125), .2)
+  local col = geometry.index(tree).by_id.b
+  close(geometry.edited_share(col, 'b', 'inner'), .65)
+  close(geometry.edited_share(col, 'b', 'outer'), .65)
+  assert(not geometry.edited_share(col, 'a', 'inner'))
+  assert(not geometry.edited_share(col, 'b', 'width'))
+end
 local function clone(node)
   local s = node.split
   if not s then return leaf(node.block_id) end
