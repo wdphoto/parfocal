@@ -32,6 +32,14 @@ DerivedData/
 /test-results/
 /coverage/
 /recordings/
+/demo/arrow.png
+/demo/beats.json
+/demo/motion.txt
+/demo/mask.pgm
+/demo/matte.ppm
+/demo/drag
+/demo/record
+/tests/window
 *.mov
 *.mp4
 *.log

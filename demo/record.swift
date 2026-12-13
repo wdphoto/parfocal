@@ -43,11 +43,19 @@ final class Output: NSObject, SCRecordingOutputDelegate {
             return
         }
         let content = try await SCShareableContent.excludingDesktopWindows(true,onScreenWindowsOnly:true)
-        let matches = content.windows.filter { $0.owningApplication?.processID==app.processIdentifier && $0.title==title && $0.windowLayer==0 }
+        let matches = content.windows.filter {
+            let same = ProcessInfo.processInfo.environment["PARFOCAL_WINDOW"] == String($0.windowID)
+            return $0.owningApplication?.processID==app.processIdentifier && (ProcessInfo.processInfo.environment["PARFOCAL_WINDOW"] == nil ? $0.title==title : same) && $0.windowLayer==0
+        }
         guard matches.count==1, let target=matches.first else {fail("Cannot identify demo by exact title")}
+        if args[2] == "id" { print(target.windowID); return }
+        if let expected = ProcessInfo.processInfo.environment["PARFOCAL_WINDOW"], expected != String(target.windowID) { fail("Physical window changed") }
         let filter = SCContentFilter(desktopIndependentWindow:target)
         let config = SCStreamConfiguration()
         config.width=Int(filter.contentRect.width)*2; config.height=Int(filter.contentRect.height)*2
+        if ProcessInfo.processInfo.environment["PARFOCAL_DRAG"] == "1" {
+            config.scalesToFit=true; config.preservesAspectRatio=false
+        }
         config.showsCursor=false; config.capturesAudio=false; config.captureMicrophone=false
         config.ignoreShadowsSingleWindow=true; config.minimumFrameInterval=CMTime(value:1,timescale:60)
         let stream = SCStream(filter:filter,configuration:config,delegate:nil)

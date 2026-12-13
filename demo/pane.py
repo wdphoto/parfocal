@@ -13,6 +13,14 @@ name, color, metric, unit, base = [
     ('Edge', '103;211;251', 'Cache hits', '%', 92),
     ('Events', '227;149;239', 'Ingest', 'msg/s', 4820),
     ('Search', '237;207;105', 'Latency', 'ms', 37),
+    ('Queue', '114;226;203', 'Dispatch', 'jobs/s', 831),
+    ('Cache', '255;155;140', 'Lookups', 'ops/s', 3820),
+    ('Sync', '176;167;255', 'Writes', 'ops/s', 760),
+    ('Stream', '109;225;190', 'Frames', 'fps', 120),
+    ('Index', '237;207;105', 'Documents', 'docs/s', 244),
+    ('Relay', '227;149;239', 'Packets', 'pkt/s', 740),
+    ('Proxy', '103;211;251', 'Hits', 'req/s', 1830),
+    ('Batch', '255;181;110', 'Tasks', 'jobs/s', 320),
 ][index]
 accent = '\033[38;2;' + color + 'm'
 reset = '\033[0m'

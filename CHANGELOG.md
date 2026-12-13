@@ -7,6 +7,17 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+### Added
+
+- Same-window recording tours with empty shells, beat timing, a live macOS
+  corner drag and terminal-row checks for stacks of up to five panes.
+- An experimental 720p dashboard capture and a [recording guide](docs/recording.md).
+
+### Changed
+
+- The recorder tracks a verified Rex window by process and window ID after
+  initial title matching, so terminal title changes no longer break capture.
+
 ## [0.0.1-rc.1] - 2026-12-12
 
 ### Added

@@ -16,6 +16,7 @@ terminal divider moves will be discrete.
 - [Development and updates: no installer, Rex research and deferred design](docs/distribution.md)
 - [Toggle, staged module layout, limitations and easing results](docs/toggle.md)
 - [Live 2→3→4→3→2 tests and native animation research](docs/motion.md)
+- [Recording the 22.5-second build, live resize and five-pane results](docs/recording.md)
 - [Rex capabilities and evidence](docs/rex-compatibility.md)
 - [Proposed design and validation gates](docs/architecture.md)
 - [Automated focus tests and results](docs/focus-tests.md)
