@@ -52,13 +52,8 @@ return function(rex, validate)
     if not args.status then return end
     local message = state..': '..tostring(reason):gsub('%c', ' '):sub(1,300)
     if message == last_status then return end
-    local tmp = args.status..'.tmp'
-    local file = assert(io.open(tmp, 'w'))
-    local written, err = file:write(message, '\n', os.date('%Y-%m-%d %H:%M:%S'),
-      ' | revision ', tostring(seen), ' | wrapper pid ', tostring(args.wrapper), '\n')
-    assert(file:close())
-    assert(written, err)
-    assert(os.rename(tmp, args.status))
+    require('parfocal.journal').replace(args.status, message..'\n'..os.date('%Y-%m-%d %H:%M:%S')
+      ..' | revision '..tostring(seen)..' | wrapper pid '..tostring(args.wrapper)..'\n')
     last_status = message
   end
 
@@ -340,7 +335,7 @@ return function(rex, validate)
     end
     if recorded and not next(applied) and not args.recover then
       local removed, why = os.remove(args.journal)
-      if not removed then code, reason = 1, tostring(why) end
+      if not removed then code, reason = 1, 'recovery pending: '..tostring(why) end
     end
     local saved, err = pcall(publish, 'Stopped', reason)
     if not saved then log('status failed: '..tostring(err)) end
