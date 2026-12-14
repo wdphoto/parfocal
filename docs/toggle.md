@@ -1,13 +1,13 @@
 # Parfocal — local Mac action
 
-The questionnaire calls for one command-palette toggle for the active Rex tab,
-not a global shortcut or an always-on service. Startup persistence is deferred.
+The command-palette toggle controls the active tab. Parfocal does not
+start automatically. See [manual setup](install.md) for the full procedure.
 
-## Package layout (not yet installed)
+## Package layout
 
 Place a copy or symlink of this repository's **lua/** directory beside Rex's
 `init.lua` under the name `parfocal`. The default Mac location is
-`~/.config/rex/` unless overridden. The only proposed init entry is:
+`~/.config/rex/` unless overridden. Register the actions with:
 
 ```lua
 require('parfocal.action')(
@@ -19,17 +19,54 @@ require('parfocal.action')(
 The second path is the CLI from `command -v rex`, not the Mac app executable.
 Use absolute paths without `~`. Validate a staged config with
 `rex --autostart=false config check PATH`. An installed entry would need a
-config reload to appear as **Parfocal: Toggle Accordion**. Before removing
+config reload to appear as **Parfocal: Toggle Accordion** and **Parfocal: Status**. Before removing
 it, toggle off in each managed tab while active, tiled, unzoomed and unshared.
 Removing the entry alone does not terminate an existing runner. No live
 config, reload, login item or shortcut is needed for the test below.
+
+## Checking this tab
+
+Run **Parfocal: Status** in the command palette for the active tab. Dismiss
+the status row to return. This does not start or stop the controller.
+The toggle also returns a snapshot, which can still be transitional; use
+Status if the client does not display action results.
+
+A sibling `.status` file records the latest transition, timestamp, Rex
+revision and wrapper PID by atomic replacement. The timestamp is not a
+heartbeat. Status probes the lifetime guard (serialized by `.probe`), not
+the PID. A stale active or paused record with no guard reports an unexpected
+exit. The last reason persists until the next start. It is separate from the journal.
+
+## Recovering after a process crash
+
+Check **Status**. If recovery is pending, the next **Toggle** only restores
+confirmed dividers, then stops. Toggle again to enable. If you prefer the
+current layout, choose **Keep current layout** in Status to discard this
+tab's record without a resize. Do not change the layout during recovery.
+
+The runner atomically replaces a private JSON record under
+`~/Library/Application Support/parfocal/SESSION-WINDOW.json`. It stores the
+ordered baseline, app and layer binding and acknowledged ratios, not terminal
+contents. A crash before an acknowledgement is recorded can leave a divider
+expanded: a target alone does not establish ownership. A differing ratio
+is left alone. An unsafe view, different identity or topology, or invalid
+record blocks recovery and retains the file. Remove the obstruction and
+retry or keep the layout. This covers process death, not power loss. Rex
+does not provide conditional writes; a last-moment drag can still race a
+resize, and an edit back to an identical ratio is indistinguishable.
+
+Why keep the read-only wake? The existing per-tab listener can validate
+and restore its own state. Killing by PID risks races and reuse. An all-tab
+daemon couples failures, and app routing to actions registered in a separate
+CLI is unverified. No cross-client registration or metadata feature is
+required for this path.
 
 ## How it runs
 
 `lua/action.lua` checks the action context and launches `lua/toggle.sh` via
 `rex.exec.start` with detach. Each enabled tab has a shell wrapper and a
 `rex --autostart=false do` Lua listener, not a visible terminal. A private
-`~/Library/Caches/parfocal/SESSION-WINDOW` directory holds control markers. System Perl takes an advisory flock on a
+`~/Library/Caches/parfocal/SESSION-WINDOW` directory holds control markers. macOS `/usr/bin/lockf` takes an advisory FD lock on a
 persistent sibling `.guard` file inherited by the shell and CLI. Never unlink
 the guard. An unlocked directory with a `managed` marker can be reused after
 a crash; unmarked legacy directories are treated as potentially live. A second
@@ -41,10 +78,11 @@ The controller discovers all tiled terminal columns, including columns above
 [a single full-width bottom terminal](resize-presets.md#kaiju-style-layout).
 The width and bottom-bar dividers stay under user control. It prefers 80% with a
 six-row neighbor target for two or three panes. Four or more use a 90%
-default and a three-row target. Dragging a divider that resizes the selected
-pane sets that column's preferred fraction for subsequent selections, subject
-to the same row limits. An equal share or less clears the preference. Changing
-the stack structure or toggling off resets it. The controller debounces terminal size events
+default and a three-row target. See [row calibration](row-measurement.md).
+Dragging a divider that resizes the selected pane sets that column's
+preferred fraction for subsequent selections, subject to the same row limits.
+An equal share or less clears the preference. Changing the stack structure
+or toggling off resets it. The controller debounces terminal size events
 for 240 ms, ignoring rounding changes of up to two total rows and leaving
 manual edits alone until focus changes. Compatible changes rebase the saved layout; retained
 vertical split IDs keep their original ratio only while still managed. A new
@@ -52,8 +90,11 @@ split starts with its observed ratio. Changed columns forget their previous
 focus; unchanged columns keep theirs. Minimized floats are ignored. Zoom, visible floating layers and inactive tabs
 suspend writes. Extra non-CLI clients suspend writes; CLI writers cannot be
 excluded. The original app detaching ends the runner without restoration.
-Unsupported trees or API errors stop it. There is no recovery journal: forced
-termination may leave ratios; restarting takes a fresh baseline. Manual
+Unsupported trees and non-terminal blocks pause the controller until the
+next supported view. A changed app or layer ends the binding. After repeated
+API errors or unstable revisions the controller tries to restore only owned,
+unchanged dividers on a matching, safe layout, then stops. Disabling while
+paused can leave dividers in place; check Status for a skipped restore. Manual
 edits become the restoration baseline even after another focus change. Never remove a lock while a
 runner is alive. Avoid competing writers, remote servers and shared sessions.
 

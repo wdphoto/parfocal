@@ -1,6 +1,6 @@
 -- Offline lifecycle simulation: no real session writes or app disconnects.
 package.path = 'lua/?.lua;' .. package.path
-local handlers, timers, writes = {}, {}, {}
+local writes = {}
 local app = {client_id='mac',info={kind='app'}}
 local clients = {app,{client_id='runner',info={kind='cli'}}}
 local focus, ratio, revision, stopped = 'a', .63, 1, nil
@@ -13,7 +13,7 @@ local function view()
     windows={{window_id='tab',focused_block_id=focus,layers={layer}}}}
 end
 local fake = {
-  args={sid='test',wid='tab',discover=true,control='/dev/null/not-a-file'},
+  args={sid='test',wid='tab',discover=true,minimum_rows=0,control='/dev/null/not-a-file'},
   session={view=view,list_clients=function() return {clients=clients} end,
     resize_pane=function(op)
       assert(#clients == 2 and not stopped)
@@ -21,17 +21,11 @@ local fake = {
       writes[#writes+1] = ratio
       return {revision=revision}
     end},
-  on=function(key,fn) handlers[key]=fn end,
-  after=function(_,fn) timers[#timers+1]=fn; return {} end,
   stop=function(code) stopped=code end,
 }
-local function start()
-  local controller = assert(loadfile('lua/accordion.lua'))
-  setfenv(controller,setmetatable({rex=fake},{__index=_G}))()
-end
+local start, emit, drain = require('fake-rex')(fake)
 start()
-local function drain() while #timers>0 do table.remove(timers,1)() end end
-local function event(key,ev) handlers[key]({session_id='test'},ev); drain() end
+local function event(key,ev) emit(key,ev); drain() end
 drain()
 assert(#writes==1 and ratio==.8)
 clients[3]={client_id='guest',info={kind='app'}}
@@ -77,6 +71,44 @@ for _, scenario in ipairs({'refocus','replace','manual'}) do
 end
 print('PASS: manual ratio survives disable, refocus and replacement split IDs')
 
+-- A bottom pane in an equal three-way split measures 1 - 2/3, one ULP
+-- above 1/3. Balancing the stack must clear the old expansion preference.
+do
+  local resize = fake.session.resize_pane
+  local inner = .5
+  stopped, focus, ratio, writes = nil, 'c', 2/3, {}
+  fake.args.control = '/dev/null/not-a-file'
+  fake.session.view = function()
+    local v = view()
+    local layer = v.windows[1].layers[1]
+    layer.blocks[3] = layer.blocks[1]
+    local split = layer.layout.split
+    split.before = {split={split_id='ab',ratio=inner,direction='vertical',
+      before={block_id='a'},after={block_id='b'}}}
+    split.after = {block_id='c'}
+    return v
+  end
+  fake.session.resize_pane = function(op)
+    if op.after_block_id == 'c' then ratio = op.ratio
+    else inner = op.ratio end
+    revision = revision + 1
+    return {revision=revision}
+  end
+  start()
+  drain()
+  assert(math.abs(ratio-.2)<1e-8)
+  ratio = 2/3
+  changed()
+  focus = 'a'
+  changed()
+  assert(math.abs(ratio*inner-.8)<1e-8, 'equal thirds must clear preference')
+  fake.args.control = '/dev/null'
+  event('client_connected',{})
+  assert(stopped == 0 and math.abs(ratio-2/3)<1e-8 and inner == .5)
+  fake.session.view, fake.session.resize_pane = view, resize
+end
+print('PASS: equal thirds reset manual sizing and preserve the balanced baseline')
+
 for _, edited in ipairs({false,true}) do
   stopped, focus, ratio, writes = nil, 'a', .63, {}
   fake.args.control = '/dev/null/not-a-file'
@@ -99,3 +131,125 @@ for _, edited in ipairs({false,true}) do
   assert(ratio==(edited and .44 or .63) and #writes==(edited and 1 or 2))
 end
 print('PASS: stale disable revalidates ownership and skips concurrent edits')
+
+local status = os.tmpname()
+fake.args.status, fake.args.wrapper = status, 'fixture'
+local function expect_status(prefix)
+  local file = assert(io.open(status))
+  local message = file:read('*a')
+  file:close()
+  assert(message:sub(1,#prefix) == prefix and message:find('wrapper pid fixture'), message)
+end
+
+for _, mode in ipairs({'nonterminal','nested'}) do
+  stopped, focus, ratio, writes = nil, 'a', .63, {}
+  fake.args.control = '/dev/null/not-a-file'
+  start()
+  drain()
+  fake.session.view = function()
+    local v = view()
+    local layer = v.windows[1].layers[1]
+    if mode == 'nonterminal' then
+      layer.blocks[1].creator_name = 'editor'
+    else
+      layer.layout.split.after = {split={split_id='nested',direction='horizontal',
+        ratio=.5,before={block_id='b'},after={block_id='c'}}}
+    end
+    return v
+  end
+  focus = 'b'
+  changed()
+  changed()
+  assert(not stopped and #writes == 1, mode)
+  expect_status(mode == 'nested' and 'Paused: unsupported' or 'Paused: non-terminal')
+  fake.session.view = view
+  changed()
+  assert(#writes == 2 and math.abs(ratio-.2)<1e-8, mode)
+  expect_status('Active:')
+  fake.args.control='/dev/null'
+  event('client_connected',{})
+  assert(stopped == 0 and ratio == .63)
+  expect_status('Stopped: disabled')
+end
+print('PASS: non-terminal and nested layouts pause and resume')
+
+for _, edited in ipairs({false,true}) do
+  stopped, focus, ratio, writes = nil, 'a', .63, {}
+  fake.args.control = '/dev/null/not-a-file'
+  start()
+  drain()
+  local failures = 0
+  fake.session.view = function()
+    failures = failures + 1
+    if failures <= 4 then return nil, 'injected failure' end
+    if edited then ratio = .47 end
+    return view()
+  end
+  changed()
+  assert(stopped == 1 and ratio == (edited and .47 or .63))
+  expect_status('Stopped:')
+  assert(#writes == (edited and 1 or 2))
+  fake.session.view = view
+end
+stopped, focus, ratio, writes = nil, 'a', .63, {}
+fake.args.control = '/dev/null/not-a-file'
+start()
+drain()
+local list_clients, attempts = fake.session.list_clients, 0
+fake.session.list_clients = function()
+  attempts = attempts + 1
+  if attempts == 1 then return nil, 'transient client lookup' end
+  return list_clients()
+end
+event('client_connected',{client_id='reader'})
+assert(attempts == 2 and not stopped and #writes == 1 and ratio == .8)
+fake.session.list_clients = list_clients
+focus = 'b'
+changed()
+assert(not stopped and #writes == 2 and math.abs(ratio-.2)<1e-8)
+fake.args.control = '/dev/null'
+event('client_connected',{})
+assert(stopped == 0 and ratio == .63)
+print('PASS: transient client lookup retries without stopping or losing focus')
+local journal = require('parfocal.journal')
+local save, resize = journal.save, fake.session.resize_pane
+for _, stale in ipairs({true,false}) do
+  stopped, focus, ratio, writes = nil, 'a', .63, {}
+  fake.args.control = '/dev/null/not-a-file'
+  fake.args.journal, fake.args.generation = os.tmpname(), 'fixture'
+  local function owned()
+    local file = assert(io.open(fake.args.journal))
+    local data = file:read('*a')
+    file:close()
+    return assert(rex.json.decode(data)).applied[split_id]
+  end
+  if stale then
+    fake.session.resize_pane = function(op)
+      ratio = op.ratio
+      return {revision=revision}
+    end
+  end
+  start()
+  drain()
+  if not stale then
+    assert(owned() == .8)
+    local saves = 0
+    journal.save = function(...)
+      saves = saves + 1
+      if saves == 1 then error('temporary journal error') end
+      return save(...)
+    end
+    ratio = .61
+    changed()
+    assert(saves == 2)
+    journal.save = save
+  end
+  assert(not stopped and not owned())
+  fake.args.control = '/dev/null'
+  event('client_connected',{})
+  assert(stopped == 0 and ratio == (stale and .8 or .61))
+  fake.session.resize_pane = resize
+end
+print('PASS: stale resize cannot claim ownership; failed release persists on retry')
+assert(os.remove(status))
+print('PASS: fatal recovery restores only unchanged owned dividers')

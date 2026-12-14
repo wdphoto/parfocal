@@ -81,8 +81,10 @@ python3 -B tests/workloads.py "$CLIENT" pi 10 soak
 ```
 
 - A fake CLI retained the lock after wrapper death. Killing a real disposable
-  controller group left a recoverable directory. Re-enable took the current
-  ratios as baseline; disable restored it. This is not a crash journal.
+  controller group originally left the expanded ratio as a fresh baseline.
+  With the #24 journal, the recovery toggle restored the pre-enable ratio.
+  Manual edits, released ownership, invalid records, mismatched identities,
+  changed topology, stale Keep tokens and explicit Keep were checked separately.
 - The actual palette, using a temporary config and the selected **Parfocal:
   Toggle Accordion** entry, twice changed .50 to .262 and back to .50. The
   original config was compared byte-for-byte with its backup and reloaded.

@@ -1,7 +1,7 @@
 # Try Parfocal on a local Mac
 
-Private preview. You need repo access, a local Rex Mac app, one app client
-and the matching CLI. Tested on Mac build 2275, CLI/server 1.0.1, API 31.
+Use one local Rex Mac app and the matching CLI. Tested on Mac build 2275,
+CLI/server 1.0.1, API 31.
 Do not use remote servers or Windows. The Swift helper and its permissions
 are optional and separate.
 
@@ -9,11 +9,12 @@ are optional and separate.
 
 1. With Rex open, check `rex version` and `rex --autostart=false whoami --json`.
    Confirm the local endpoint and tested API. Identify the **exact file**
-   used by the running server and back it up. An explicit `REX_CONFIG` is
+   used by the running server and back it up. If you do not yet have a
+   config, create an empty file at that path before continuing. An explicit `REX_CONFIG` is
    a file (not necessarily named init.lua); otherwise the usual path is
    `$XDG_CONFIG_HOME/rex/init.lua` or `$HOME/.config/rex/init.lua`.
    The server's environment can differ from your shell's.
-2. Substitute that absolute filename and the maintainer's reviewed commit
+2. Substitute that absolute filename and a reviewed Git commit
    below. Use a new checkout outside the config directory. Continue only
    if the entire subshell succeeds and prints both paths.
 
@@ -73,8 +74,7 @@ not stop old processes. Note the old Git revision for rollback.
 This preserves sibling `require` imports without a custom loader.
 In the local CLI config check, `debug.getinfo(1,"S").source` returned an
 absolute path without an @ prefix. In a CLI script, `rex.exec` found Rex on
-PATH. Neither proves the bundled app environment. No automatic path
-detection, license change or publication is assumed. The
+PATH. Neither proves the bundled app environment. The
 [community example](https://github.com/paul-enz/vim-rex-navigator/tree/af0a8ab72e25161064b7296ee430b8a66d35f68c)
 is a convention, not a package manager. Run `python3 tests/install.py`
 to check a temporary local clone and removal without a reload.

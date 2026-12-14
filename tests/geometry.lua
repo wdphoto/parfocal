@@ -2,6 +2,14 @@
 local here = package.path:match('^([^?]*)%?%.lua;') or 'tests/'
 package.path = here .. '../lua/?.lua;lua/?.lua;' .. package.path
 local geometry = require('parfocal.geometry')
+local policy = require('parfocal.policy')
+for _, case in ipairs({
+  {true, 8, nil, .8, 8}, {true, 0, nil, .8, 0}, {true, 6, nil, .9, 3},
+  {false, 6, nil, .8, 6}, {true, 8, 2, .9, 2},
+}) do
+  local share, rows = policy.sizing(4, case[1], .8, case[2], case[3])
+  assert(share == case[4] and rows == case[5], 'four-pane sizing override')
+end
 local function leaf(id) return {block_id = id} end
 local function split(id, a, b, ratio, direction)
   return {split = {split_id = id, before = a, after = b,
@@ -110,6 +118,10 @@ local a,b,c = leaf('a'),leaf('b'),leaf('c')
 local left = split('ab',a,b,0.37)
 local right = split('cd',c,leaf('d'),0.68)
 local columns = split('cols',left,right,0.42,'horizontal')
+-- A calibrated zero is a real value, not a request for default chrome.
+close(geometry.adaptive(.8,30,2,6,0),1-7/30)
+close(geometry.adaptive(.8,30,2,6,3),1-10/36)
+close(geometry.adaptive(.8,30,2,6),1-11/38)
 local first = apply(columns,assert(geometry.plan(columns,'b')))
 local second = apply(first,assert(geometry.plan(first,'c')))
 close(second.split.ratio,0.42)

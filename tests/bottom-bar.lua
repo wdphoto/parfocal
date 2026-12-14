@@ -1,6 +1,6 @@
 -- Simulate the Kaiju tab and native size events; no real window interaction.
 package.path = 'lua/?.lua;' .. package.path
-local handlers, timers = {}, {}
+
 local revision, focus, frame = 1, 'top', 86
 local band, width, stack = .825, .5, .5
 local stopped, writes = nil, 0
@@ -34,27 +34,10 @@ local fake = {
     local available = {left=upper,top=first,bottom=upper-first,bar=frame-upper}
     return {owner='mac',rows=available[arg.block_id]-4}
   end,
-  on=function(key,fn) handlers[key]=fn end,
-  after=function(_,fn)
-    local timer = {fn=fn, cancel=function(self) self.cancelled=true end}
-    timers[#timers+1]=timer
-    return timer
-  end,
   stop=function(code) stopped=code end,
 }
-local controller = assert(loadfile('lua/accordion.lua'))
-setfenv(controller,setmetatable({rex=fake},{__index=_G}))()
-local function drain()
-  for _=1,20 do
-    local timer = table.remove(timers,1)
-    if not timer then return end
-    if not timer.cancelled then timer.fn() end
-  end
-  error('controller did not settle')
-end
-local function emit(name, event)
-  handlers[name]({session_id='fixture'},event or {})
-end
+local start, emit, drain = require('fake-rex')(fake)
+start()
 local function changed()
   revision = revision+1
   emit('session_view_changed',{revision=revision})

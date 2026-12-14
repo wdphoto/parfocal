@@ -1,16 +1,81 @@
-# Parfocal
+# Working on Parfocal
 
-A tab-scoped accordion for Rex. Expand the focused terminal in each column without disturbing its neighbors’ processes, column widths or bottom bar.
+Parfocal is an opt-in, per-tab vertical accordion for local Rex sessions on
+macOS. Read the [README](README.md) and [layout contract](docs/layout-contract.md)
+before changing behavior. Keep the core usable from a Git checkout without
+an installer, compiled helper or login service.
 
-## Tools and starting points
+## Code map
 
-- Rex runs the Lua in `lua/`. Read the [Rex skill](~/.agents/skills/rex/SKILL.md) and check [compatibility](docs/rex-compatibility.md) before relying on beta APIs.
-- Use Git and `gh` for PRs, Python 3 for live tests and Swift for the optional Mac window helper.
-- Start with [architecture](docs/architecture.md) and [validation](docs/validation.md). Quick offline check: `rex --autostart=false do tests/geometry.lua`. Ask before changing live windows or config.
+- `lua/action.lua` registers the two palette actions. `lua/toggle.sh` owns
+  startup, the inherited per-tab lock, stop requests and status probes.
+- `lua/accordion.lua` starts the controller. `lua/parfocal/controller.lua`
+  handles events, ownership, suspension and restoration. Keep Rex calls
+  injectable so tests can supply a fake session.
+- `lua/parfocal/geometry.lua` plans divider changes without calling Rex.
+  Put sizing and timing defaults in `lua/parfocal/policy.lua`.
+- `lua/parfocal/journal.lua` records confirmed ownership for crash recovery.
+  See [operation and recovery](docs/toggle.md) before changing the protocol.
+- `tests/fixture.lua` runs strict timed scenarios. See the [test reference](docs/controller-tests.md).
+  `mac/`, `demo/` and `prototypes/` are not production dependencies.
 
-## Workflow
+## Invariants
 
-1. Track work and human feedback in Kaiju. Reference the task in the PR; automation is pending.
-2. Branch from current `stage` as `feat/<topic>` or `fix/<topic>`. Test and open a PR into `stage`. Record what passed and what still needs human testing.
-3. Run the [daily-driver walkthrough](docs/daily-driver.md) on `stage`. Prepare `VERSION` and `CHANGELOG.md` there when ready. Use [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/) for notable changes, not a commit log. Do not generate separate GitHub release notes.
-4. Release only by PR from `stage` into `main`. Merge without squashing, tag the merged commit `vX.Y.Z`, push the tag and fast-forward `stage` to `main`.
+1. Resize only vertical stacks of terminal panes. Never reorder, recreate
+   or terminate a user's panes. Preserve column widths and structural bars.
+2. Recheck the view, client, owner, focus, revision and divider before
+   writing. An event alone is not proof that a write is safe. Never replay
+   a stale plan. Rex API 31 has no conditional resize.
+3. A user edit releases ownership. Never restore a split just because its
+   ID survived. Match the binding, ordered topology and last confirmed
+   ratio. A requested resize is not an acknowledgement.
+4. Keep the lifetime guard inherited by the listener. Do not unlink an
+   active guard or delete a pending recovery record to make a test pass.
+
+## Validate changes
+
+Use the installed Rex skill if available. Check [compatibility](docs/rex-compatibility.md)
+and the running CLI/server before relying on beta APIs. Do not upgrade Rex,
+reload config or change settings just to check support.
+
+Run these checks from the repository root. They do not change live layouts:
+
+```sh
+rex --autostart=false do tests/geometry.lua
+rex --autostart=false do tests/bottom-bar.lua
+rex --autostart=false do tests/sharing.lua
+sh -n lua/toggle.sh
+python3 -B tests/locks.py
+python3 -B tests/install.py
+```
+
+The last two require macOS. The install test clones **committed HEAD**;
+it cannot validate uncommitted changes. Use a temporary config and
+`rex --autostart=false config check PATH` to check those.
+
+Ask before changing live windows or configuration. With approval, run
+[the relevant live tests](docs/validation.md) sequentially in disposable
+sessions. Record the original session IDs. Verify fixture identity before
+cleanup and confirm the original sessions remain afterward. If cleanup
+fails, report it separately from the assertions. Never use a global close
+shortcut. Shared-session validation needs a second independent app, not
+another local copy with shared window restoration.
+
+## Review and release
+
+- Branch from current `stage` as `feat/<topic>` or `fix/<topic>`. Open PRs
+  into `stage`. Maintainers track tasks and human feedback in Kaiju;
+  reference the task when available. Contributors need no private tooling.
+- Explain the behavior change, tests run and anything still unverified.
+  Request review, address feedback and record approval before signing
+  off a task. Do not commit personal configs, terminal captures or local
+  task data.
+- Run the [daily-driver walkthrough](docs/daily-driver.md) on `stage`.
+  Group notable changes under Unreleased in [CHANGELOG.md](CHANGELOG.md)
+  using [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/).
+  Prepare `VERSION` and the dated changelog entry on `stage` when ready.
+  Do not create separate release notes.
+- Release only via a PR from `stage` into `main`. After approval, merge
+  without squashing, tag the merge commit `vX.Y.Z`, push the tag and
+  fast-forward `stage` to `main`. Publishing or changing repository
+  visibility requires explicit maintainer approval.
