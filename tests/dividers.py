@@ -127,7 +127,7 @@ def bottom_bar(sid, label):
             assert upper['ratio'] == columns['ratio'] and upper['before'] == columns['before']
             assert upper['after']['split']['ratio'] == op[key]
         assert tree == original
-    print('PASS: Kaiju-style bottom bar, real Rex divider resolution and exact restores')
+    print('PASS: full-width bottom bar, real Rex divider resolution and exact restores')
 
 
 if __name__ == '__main__':

@@ -1,6 +1,6 @@
--- Simulate the Kaiju tab and native size events; no real window interaction.
+-- Simulate a tab with a full-width bottom pane and native size events; no real window interaction.
 package.path = 'lua/?.lua;' .. package.path
-local handlers, timers = {}, {}
+
 local revision, focus, frame = 1, 'top', 86
 local band, width, stack = .825, .5, .5
 local stopped, writes = nil, 0
@@ -34,27 +34,10 @@ local fake = {
     local available = {left=upper,top=first,bottom=upper-first,bar=frame-upper}
     return {owner='mac',rows=available[arg.block_id]-4}
   end,
-  on=function(key,fn) handlers[key]=fn end,
-  after=function(_,fn)
-    local timer = {fn=fn, cancel=function(self) self.cancelled=true end}
-    timers[#timers+1]=timer
-    return timer
-  end,
   stop=function(code) stopped=code end,
 }
-local controller = assert(loadfile('lua/accordion.lua'))
-setfenv(controller,setmetatable({rex=fake},{__index=_G}))()
-local function drain()
-  for _=1,20 do
-    local timer = table.remove(timers,1)
-    if not timer then return end
-    if not timer.cancelled then timer.fn() end
-  end
-  error('controller did not settle')
-end
-local function emit(name, event)
-  handlers[name]({session_id='fixture'},event or {})
-end
+local start, emit, drain = require('fake-rex')(fake)
+start()
 local function changed()
   revision = revision+1
   emit('session_view_changed',{revision=revision})
@@ -90,3 +73,52 @@ fake.args.control='/dev/null'
 emit('client_connected'); drain()
 assert(stopped==0 and writes==6 and stack==.5 and band==.69 and width==.58)
 print('PASS: bottom bar focus, coalesced frame reflow, manual width and bar, selective restoration')
+
+-- Exercise both orders without relying on pairs() iteration order.
+for _, bad in ipairs({'a','b'}) do
+  local ratios = {a=.5,b=.5}
+  local function column(id)
+    return split(id,'vertical',ratios[id],leaf(id),leaf(id..'2'))
+  end
+  revision, focus, frame, stopped = 1, 'a', 86, nil
+  fake.args.control, fake.args.delay_ms = '/dev/null/not-a-file', 80
+  fake.session.view = function()
+    local v = view()
+    v.windows[1].layers[1].layout = split('cols','horizontal',.5,column('a'),column('b'))
+    return v
+  end
+  fake.session.resize_pane = function(op)
+    local id = op.before_block_id
+    assert(ratios[id] and op.direction=='vertical' and op.after_block_id==id..'2')
+    ratios[id], revision = op.ratio, revision+1
+    return {revision=revision}
+  end
+  local missing
+  fake.args.status = os.tmpname()
+  local function status()
+    local f = assert(io.open(fake.args.status))
+    local line = f:read()
+    assert(f:close())
+    return line
+  end
+  fake.call = function(_, arg)
+    local id = arg.block_id:sub(1,1)
+    local first = round(frame*ratios[id])
+    return {owner='mac',rows=missing==id and 0 or (arg.block_id==id and first or frame-first)-4}
+  end
+  start(); drain(); focus='b'; changed(); drain()
+  close(ratios.a,.8); close(ratios.b,.8)
+  frame, missing = 50, bad
+  resized()
+  close(ratios[bad],.8); close(ratios[bad=='a' and 'b' or 'a'],.78)
+  assert(status()=='Paused: waiting for terminal sizes')
+  missing=nil; resized()
+  assert(status()=='Active: managing this tab')
+  close(ratios.a,.78); close(ratios.b,.78)
+  -- Size callback fires while the focus debounce is pending.
+  frame=86; emit('terminal.size_changed'); focus='a2'; changed(); drain()
+  close(ratios.a,.2); close(ratios.b,.8)
+  assert(not stopped)
+  assert(os.remove(fake.args.status))
+end
+print('PASS: independent column sizes and deferred frame reflow')

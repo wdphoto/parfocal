@@ -81,8 +81,10 @@ python3 -B tests/workloads.py "$CLIENT" pi 10 soak
 ```
 
 - A fake CLI retained the lock after wrapper death. Killing a real disposable
-  controller group left a recoverable directory. Re-enable took the current
-  ratios as baseline; disable restored it. This is not a crash journal.
+  controller group originally left the expanded ratio as a fresh baseline.
+  With the recovery journal, the recovery toggle restored the pre-enable ratio.
+  Manual edits, released ownership, invalid records, mismatched identities,
+  changed topology, stale Keep tokens and explicit Keep were checked separately.
 - The actual palette, using a temporary config and the selected **Parfocal:
   Toggle Accordion** entry, twice changed .50 to .262 and back to .50. The
   original config was compared byte-for-byte with its backup and reloaded.
@@ -96,7 +98,13 @@ python3 -B tests/workloads.py "$CLIENT" pi 10 soak
   sweep passed after this change. This is not an all-day reliability test.
 - Closing the disposable owner window stopped its listener with status 0.
   Simulated two-app pause/resume passed; live startup was observed refusing
-  an unsafe client/owner state. Neither proves a complete live shared cycle.
-  **Pending:** `python3 -B tests/shared.py "$CLIENT"` with a second real Rex
-  app. Join only the printed test session, wait for the leave instruction, then
-  detach. The harness checks unchanged ratios while shared and resume/restore.
+  an unsafe client/owner state.
+- In a live two-app run, all 12 shared samples held steady,
+  focus applied on resume and the original 0.50 ratio returned. The background
+  Mac copy also attached to an existing session, and the harness could not
+  locate the fixture window for cleanup. The disposable session was removed
+  manually. This was not a clean end-to-end pass.
+  **Pending:** run `python3 -B tests/shared.py "$CLIENT"` with a separately
+  connected second app, not another local copy sharing window restoration.
+  Join only the printed session and detach when prompted. Require the final
+  cleanup confirmation as well as the pause, resume and restore checks.

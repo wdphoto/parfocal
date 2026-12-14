@@ -7,6 +7,29 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+### Added
+
+- Remember a manually resized expanded pane's height as a percentage for
+  subsequent selections in that column, until the stack changes or toggle-off.
+- Check the active tab with **Parfocal: Status**. After a controller crash,
+  restore confirmed divider changes on the next toggle or keep the current layout.
+- Calibrate pane overhead with the optional `chrome_rows` setting.
+
+### Changed
+
+- Try the browser prototype with native keyboard controls, even without JavaScript.
+- Use macOS `lockf` instead of Perl to prevent duplicate controllers.
+
+### Fixed
+
+- Pause on unsupported layouts and non-terminal panes instead of exiting
+  with a pane expanded. Resume when the tab is safe to manage.
+- Retry transient client lookups and preserve manual divider edits during recovery.
+- Preserve the previous recovery or status record on incomplete writes. Refuse
+  **Keep** if the recovery record changed or its digest is unavailable.
+- Resize healthy columns even when another stack reports stale terminal sizes.
+  Keep window resize notifications that arrive during a focus change.
+
 ## [0.0.5] - 2026-12-13
 
 ### Fixed
@@ -19,7 +42,7 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ### Added
 
-- Kaiju-style layouts with a full-width bottom terminal under independent
+- Layouts with a full-width bottom terminal under independent
   accordion columns. Parfocal leaves the bar height and column widths under
   user control while the native window resizes.
 - [Optional Mac presets](docs/resize-presets.md) for 1280×720 and 1920×1080
