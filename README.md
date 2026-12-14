@@ -1,6 +1,6 @@
 # Parfocal
 
-**Parfocal is experimental.**
+> **Experimental — pre-0.1.0.** Parfocal is under active development. You're welcome to try it, but expect breaking changes.
 
 Parfocal expands the focused terminal in each vertical stack in [Rex](https://www.superlogical.com/rex). It works with one Rex app connected to a local macOS session.
 
