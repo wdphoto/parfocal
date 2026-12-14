@@ -41,7 +41,10 @@ The controller discovers all tiled terminal columns, including columns above
 [a single full-width bottom terminal](resize-presets.md#kaiju-style-layout).
 The width and bottom-bar dividers stay under user control. It prefers 80% with a
 six-row neighbor target for two or three panes. Four or more use a 90%
-ceiling and a three-row target. The controller debounces terminal size events
+default and a three-row target. Dragging a divider that resizes the selected
+pane sets that column's preferred fraction for subsequent selections, subject
+to the same row limits. An equal share or less clears the preference. Changing
+the stack structure or toggling off resets it. The controller debounces terminal size events
 for 240 ms, ignoring rounding changes of up to two total rows and leaving
 manual edits alone until focus changes. Compatible changes rebase the saved layout; retained
 vertical split IDs keep their original ratio only while still managed. A new

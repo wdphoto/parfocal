@@ -64,7 +64,10 @@ for _, scenario in ipairs({'refocus','replace','manual'}) do
   if scenario=='refocus' then
     focus='b'
     changed()
-    assert(#writes==2 and math.abs(ratio-.2)<1e-8)
+    assert(#writes==2 and math.abs(ratio-.43)<1e-8)
+    focus='a'
+    changed()
+    assert(math.abs(ratio-.57)<1e-8)
   elseif scenario=='replace' then
     split_id, ratio = 'replacement', .49
   end

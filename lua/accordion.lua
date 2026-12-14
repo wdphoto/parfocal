@@ -20,6 +20,7 @@ assert((seconds and seconds > 0 and seconds <= 120) or
 assert(assert(rex.session.view{}).session_id == sid, 'listener session mismatch')
 local original, layer_id, app_id
 local selected, applied, heights, manual = {}, {}, {}, {}
+local preferences = {}
 local seen, pending, stopped = -1, nil, false
 local suspended = false
 local reads, writes, events = 0, 0, 0
@@ -109,6 +110,7 @@ local function target_share(col, owner)
   local preferred, floor = share, minimum
   if dense and col.count >= 4 then preferred, floor = .90, dense
   elseif discover and col.count >= 4 and floor == 6 then preferred, floor = .90, 3 end
+  preferred = preferences[col.ids[1]] or preferred
   if floor == 0 or col.count == 1 then return preferred end
   if not owner then return nil, 'unsettled' end
   local rows = {}
@@ -152,7 +154,17 @@ end
 -- original ratios only for surviving vertical splits we still control.
 local function mark_manual(index, id)
   local col = index.column_of_split[id]
-  if col then manual[col.ids[1]] = true end
+  if not col then return end
+  local key = col.ids[1]
+  manual[key] = true
+  -- Use the previous selection even if the drag and click were coalesced.
+  if discover and selected[key] then
+    local fraction = geometry.edited_share(col, selected[key], id)
+    if fraction then
+      -- At or below an even split the selected pane would no longer expand.
+      preferences[key] = fraction > 1/col.count and fraction or nil
+    end
+  end
 end
 
 local function reconcile(state, released)
@@ -184,11 +196,15 @@ local function reconcile(state, released)
       ratio=keep and old[id].ratio or split.ratio,
       before=before, after=after}}, left+right
   end
+  for key in pairs(preferences) do
+    if not selected[key] then preferences[key] = nil end
+  end
   for key in pairs(selected) do
     local before, after = previous.by_id[key], state.index.by_id[key]
     if not before or not after or after.ids[1] ~= key or
         not geometry.restore(after.root, before.root, key) then
       selected[key], heights[key], manual[key] = nil, nil, nil
+      preferences[key] = nil
     end
   end
   original = copy(state.root)

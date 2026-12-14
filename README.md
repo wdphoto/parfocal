@@ -13,6 +13,8 @@ The tab-scoped toggle is opt-in; no login service or startup activation. Open
 columns, then click panes or use the arrow keys. Animation is illustrative;
 terminal divider moves will be discrete.
 
+- [Manual install, update and uninstall](docs/install.md)
+- [Supported layouts and structural dividers](docs/layout-contract.md)
 - [Development and updates: no installer, Rex research and deferred design](docs/distribution.md)
 - [Toggle, staged module layout, limitations and easing results](docs/toggle.md)
 - [Live two-to-five-pane tests and native animation research](docs/motion.md)
@@ -26,7 +28,9 @@ terminal divider moves will be discrete.
 - [Changelog](CHANGELOG.md)
 
 During early development, each completed milestone advances `0.0.N` by one.
-Individual commits stay under [Unreleased](CHANGELOG.md#unreleased) until then.
+We distribute Parfocal as source on GitHub, without an installer. The
+[changelog](CHANGELOG.md) is the only release history. We group notable
+changes under [Unreleased](CHANGELOG.md#unreleased) until they ship.
 
 ## Timed controller tests
 

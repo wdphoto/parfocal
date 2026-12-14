@@ -51,6 +51,22 @@ function M.index(root)
   return {columns=columns, by_id=blocks, splits=splits, column_of_split=column_of_split}
 end
 
+-- A nested divider's ratio is relative to its parent, not the column.
+-- Ignore edits in sibling subtrees that don't resize the selected pane.
+function M.edited_share(col, focus, divider)
+  local function visit(node, height, affected)
+    local s = node.split
+    if not s then
+      if affected and node.block_id == focus then return height end
+      return nil
+    end
+    affected = affected or s.split_id == divider
+    return visit(s.before, height*s.ratio, affected)
+        or visit(s.after, height*(1-s.ratio), affected)
+  end
+  return visit(col.root, 1, false)
+end
+
 local function inspect(root, focus)
   local index, err = M.index(root)
   if not index then return nil, err end
