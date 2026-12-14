@@ -96,3 +96,85 @@ for _, edited in ipairs({false,true}) do
   assert(ratio==(edited and .44 or .63) and #writes==(edited and 1 or 2))
 end
 print('PASS: stale disable revalidates ownership and skips concurrent edits')
+
+local status = os.tmpname()
+fake.args.status, fake.args.wrapper = status, 'fixture'
+local function expect_status(prefix)
+  local file = assert(io.open(status))
+  local message = file:read('*a')
+  file:close()
+  assert(message:sub(1,#prefix) == prefix and message:find('wrapper pid fixture'), message)
+end
+
+for _, mode in ipairs({'nonterminal','nested'}) do
+  stopped, focus, ratio, writes = nil, 'a', .63, {}
+  fake.args.control = '/dev/null/not-a-file'
+  start()
+  drain()
+  fake.session.view = function()
+    local v = view()
+    local layer = v.windows[1].layers[1]
+    if mode == 'nonterminal' then
+      layer.blocks[1].creator_name = 'editor'
+    else
+      layer.layout.split.after = {split={split_id='nested',direction='horizontal',
+        ratio=.5,before={block_id='b'},after={block_id='c'}}}
+    end
+    return v
+  end
+  focus = 'b'
+  changed()
+  changed()
+  assert(not stopped and #writes == 1, mode)
+  expect_status(mode == 'nested' and 'Paused: unsupported' or 'Paused: non-terminal')
+  fake.session.view = view
+  changed()
+  assert(#writes == 2 and math.abs(ratio-.2)<1e-8, mode)
+  expect_status('Active:')
+  fake.args.control='/dev/null'
+  event('client_connected',{})
+  assert(stopped == 0 and ratio == .63)
+  expect_status('Stopped: disabled')
+end
+print('PASS: non-terminal and nested layouts pause and resume')
+
+for _, edited in ipairs({false,true}) do
+  stopped, focus, ratio, writes = nil, 'a', .63, {}
+  fake.args.control = '/dev/null/not-a-file'
+  start()
+  drain()
+  local failures = 0
+  fake.session.view = function()
+    failures = failures + 1
+    if failures <= 4 then return nil, 'injected failure' end
+    if edited then ratio = .47 end
+    return view()
+  end
+  changed()
+  assert(stopped == 1 and ratio == (edited and .47 or .63))
+  expect_status('Stopped:')
+  assert(#writes == (edited and 1 or 2))
+  fake.session.view = view
+end
+stopped, focus, ratio, writes = nil, 'a', .63, {}
+fake.args.control = '/dev/null/not-a-file'
+start()
+drain()
+local list_clients, attempts = fake.session.list_clients, 0
+fake.session.list_clients = function()
+  attempts = attempts + 1
+  if attempts == 1 then return nil, 'transient client lookup' end
+  return list_clients()
+end
+event('client_connected',{client_id='reader'})
+assert(attempts == 2 and not stopped and #writes == 1 and ratio == .8)
+fake.session.list_clients = list_clients
+focus = 'b'
+changed()
+assert(not stopped and #writes == 2 and math.abs(ratio-.2)<1e-8)
+fake.args.control = '/dev/null'
+event('client_connected',{})
+assert(stopped == 0 and ratio == .63)
+print('PASS: transient client lookup retries without stopping or losing focus')
+assert(os.remove(status))
+print('PASS: fatal recovery restores only unchanged owned dividers')

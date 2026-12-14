@@ -1,5 +1,17 @@
 # Rex compatibility — 2026-12-13
 
+#22/#23 recheck (2026-12-13): running Mac build 2275, bundled and PATH CLI
+1.0.1 (`fd6318a2`), connected server 1.0.1/API 31. Rechecked the installed
+skill, actions and resize schema (no conditional or batch write). Via gh:
+[stage dff6d5a8](https://github.com/wdphoto/parfocal/commit/dff6d5a8de92ab018a182286c2b05a5379b28153);
+community examples [smart-splits 13950be0](https://github.com/rawnly/smart-splits-backend-rex/tree/13950be0566162a54d8e5225dadf6de2399e2ea4)
+and [durable 0300f09d](https://github.com/fazxes/rex-durable/tree/0300f09d455e1bc398419acfa9057af2464cbe24).
+Superlogical MCP latest Mac 2338 (`696d1a33`), Server & CLI 1.0.2-preview.3
+(`b74a3a36`), [accordion request](https://discord.com/channels/1546797889009881158/1572745972956790894)
+still active. [Picker docs](https://www.superlogical.com/rex/docs/reference/lua#rexuipick123--125)
+support a status row; local config check accepts both actions with string
+keywords. Palette display and live recovery unverified.
+
 Status recheck (2026-12-13): `gh` confirms [Parfocal main](https://github.com/wdphoto/parfocal/commit/a8aaa0248bef86e0d168f20ea2fa2675ddad1e27) at v0.0.5. No change to the running build, CLI/server versions, latest MCP releases, community example or action context below. Live actions list the toggle and both presets; no UI tests rerun.
 
 ## Mac resize shortcuts — 2026-12-13

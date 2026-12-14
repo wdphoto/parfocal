@@ -19,10 +19,23 @@ require('parfocal.action')(
 The second path is the CLI from `command -v rex`, not the Mac app executable.
 Use absolute paths without `~`. Validate a staged config with
 `rex --autostart=false config check PATH`. An installed entry would need a
-config reload to appear as **Parfocal: Toggle Accordion**. Before removing
+config reload to appear as **Parfocal: Toggle Accordion** and **Parfocal: Status**. Before removing
 it, toggle off in each managed tab while active, tiled, unzoomed and unshared.
 Removing the entry alone does not terminate an existing runner. No live
 config, reload, login item or shortcut is needed for the test below.
+
+## Checking this tab
+
+Run **Parfocal: Status** in the command palette for the active tab. Dismiss
+the single result to return. This does not start or stop the controller.
+The toggle also returns a snapshot, which can still be transitional; use
+Status if the client does not display action results.
+
+A sibling `.status` file records the latest transition, timestamp, Rex
+revision and wrapper PID by atomic replacement. The timestamp is not a
+heartbeat. Status probes the lifetime guard (serialized by `.probe`), not
+the PID. A stale active or paused record with no guard reports an unexpected
+exit. The last reason persists until the next start. This is not a journal.
 
 ## How it runs
 
@@ -49,7 +62,11 @@ split starts with its observed ratio. Changed columns forget their previous
 focus; unchanged columns keep theirs. Minimized floats are ignored. Zoom, visible floating layers and inactive tabs
 suspend writes. Extra non-CLI clients suspend writes; CLI writers cannot be
 excluded. The original app detaching ends the runner without restoration.
-Unsupported trees or API errors stop it. There is no recovery journal: forced
+Unsupported trees and non-terminal blocks pause the controller until the
+next supported view. A changed app or layer ends the binding. After repeated
+API errors or unstable revisions the controller tries to restore only owned,
+unchanged dividers on a matching, safe layout, then stops. Disabling while
+paused can leave dividers in place; check Status for a skipped restore. There is no recovery journal: forced
 termination may leave ratios; restarting takes a fresh baseline. Manual
 edits become the restoration baseline even after another focus change. Never remove a lock while a
 runner is alive. Avoid competing writers, remote servers and shared sessions.
