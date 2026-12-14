@@ -4,20 +4,23 @@
 
 Parfocal expands the focused terminal in each vertical stack in [Rex](https://www.superlogical.com/rex). It works with one Rex app connected to a local macOS session.
 
+Switch focus from **Editor** to **Tests**. Only the divider between them moves.
+
 ```text
-       Focus: editor                 Focus: tests
-┌────────────────┬─────────┐   ┌────────────────┬─────────┐
-│ editor         │ server  │   │ editor         │ server  │
-│                │         │   ├────────────────┤         │
-│                │         │   │ tests          │         │
-├────────────────┤         │   │                │         │
-│ tests          │         │   │                │         │
-├────────────────┴─────────┤   ├────────────────┴─────────┤
-│ logs                     │   │ logs                     │
-└──────────────────────────┘   └──────────────────────────┘
+      Editor focused                    Tests focused
+┌───────────────┬────────┐        ┌───────────────┬────────┐
+│ > Editor  80% │ Server │        │   Editor  20% │ Server │
+│               │        │        ├───────────────┤        │
+│               │        │   →    │ > Tests   80% │        │
+│               │        │        │               │        │
+├───────────────┤        │        │               │        │
+│   Tests   20% │        │        │               │        │
+├───────────────┴────────┤        ├───────────────┴────────┤
+│ Logs                   │        │ Logs                   │
+└────────────────────────┘        └────────────────────────┘
 ```
 
-Switch from **Editor** to **Tests** and only the left divider moves. Each column remembers its own preferred height.
+Each column remembers its own preferred height. The 80/20 split shown here adjusts to fit the available rows.
 
 ## Get started
 
