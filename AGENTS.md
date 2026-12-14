@@ -61,6 +61,14 @@ fails, report it separately from the assertions. Never use a global close
 shortcut. Shared-session validation needs a second independent app, not
 another local copy with shared window restoration.
 
+## Repository visibility and versioning
+
+Keep the GitHub repository **private for all 0.0.x versions**. Only William
+Duncan can decide when Parfocal is ready for **0.1.0**, the first public
+release. Do not bump to 0.1.0, publish it or make the repository public
+without his explicit go-ahead for that action. A milestone, merge, tag or
+version number is never permission to publish.
+
 ## Review and release
 
 - Branch from current `stage` as `feat/<topic>` or `fix/<topic>`. Open PRs
