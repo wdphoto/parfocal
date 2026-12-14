@@ -25,6 +25,8 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - Pause on unsupported layouts and non-terminal panes instead of exiting
   with a pane expanded. Resume when the tab is safe to manage.
 - Retry transient client lookups and preserve manual divider edits during recovery.
+- Preserve the previous recovery or status record on incomplete writes. Refuse
+  **Keep** if the recovery record changed or its digest is unavailable.
 - Resize healthy columns even when another stack reports stale terminal sizes.
   Keep window resize notifications that arrive during a focus change.
 
