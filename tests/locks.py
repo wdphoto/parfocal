@@ -27,18 +27,30 @@ while [ ! -f "$HOME/release" ]; do sleep .05; done
     cli.chmod(0o700)
     cmd = ['/bin/sh', 'lua/toggle.sh', str(cli), 'lua', 'session', 'tab']
     env = dict(os.environ, HOME=tmp)
+    def status():
+        return subprocess.check_output(cmd + ['status'], env=env, text=True, timeout=2)
+
+    record = lock.with_suffix('.status')
+    assert status().startswith('Off:') and not lock.exists()
     starts = home/'starts'
     for generation in (1, 2):
         proc = subprocess.Popen(cmd, env=env, start_new_session=True)
         try:
             wait(lambda: starts.exists() and len(starts.read_text().split()) == generation)
+            assert status().startswith('Starting:')
+            record.write_text('Active: managing this tab\nrevision 1\n')
+            assert status() == record.read_text()
+            record.write_text('Paused: shared session\nrevision 2\n')
+            assert status() == record.read_text()
             assert not (lock/'stop').exists()
             if generation == 1:
                 proc.kill()
                 proc.wait()
+                assert status().startswith('Paused:')
             subprocess.run(cmd, env=env, check=True, timeout=2)
             assert (lock/'stop').exists() and len(starts.read_text().split()) == generation
             if generation == 2:
+                record.write_text('Stopped: disabled\nrevision 3\n')
                 (home/'release').touch()
                 assert proc.wait(timeout=2) == 0 and not lock.exists()
         finally:
@@ -48,4 +60,8 @@ while [ ! -f "$HOME/release" ]; do sleep .05; done
                 pass
             proc.wait()
             time.sleep(.15)
-    print('PASS: orphan exclusion, crash recovery, stop and cleanup')
+        if generation == 1:
+            assert status().startswith('Stopped: unexpected exit')
+        else:
+            assert status() == record.read_text()
+    print('PASS: status, orphan exclusion, crash recovery, stop and cleanup')

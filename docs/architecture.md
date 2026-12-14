@@ -13,7 +13,7 @@ Rex window. The client initially showed 50/50 despite a split request for
 37%; explicitly set and verified 63/37 before the final trial. Alternated
 10 clicks (16% and 91% window height) then 10 Command-Option-Up/Down inputs.
 41 events, 22 writes: initial sizing, 20 alternating 80/20 changes, then
-verified 63/37 restoration. Work per focus transition was 1.54–2.42 ms,
+verified 63/37 restoration. Controller CPU time (`os.clock`, not wall time) per focus transition was 1.54–2.42 ms,
 excluding the 12 ms coalescing timer, event delivery and rendering.
 
 Not proven: interactive disable, abrupt exit restoration, concurrent CLI

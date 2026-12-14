@@ -1,4 +1,5 @@
 -- Pure Lua. Input is a tiled layer's layout, not a window or a session.
+local policy = require('parfocal.policy')
 local M = {}
 local EPSILON = 1e-9
 
@@ -51,6 +52,22 @@ function M.index(root)
   return {columns=columns, by_id=blocks, splits=splits, column_of_split=column_of_split}
 end
 
+-- A nested divider's ratio is relative to its parent, not the column.
+-- Ignore edits in sibling subtrees that don't resize the selected pane.
+function M.edited_share(col, focus, divider)
+  local function visit(node, height, affected)
+    local s = node.split
+    if not s then
+      if affected and node.block_id == focus then return height end
+      return nil
+    end
+    affected = affected or s.split_id == divider
+    return visit(s.before, height*s.ratio, affected)
+        or visit(s.after, height*(1-s.ratio), affected)
+  end
+  return visit(col.root, 1, false)
+end
+
 local function inspect(root, focus)
   local index, err = M.index(root)
   if not index then return nil, err end
@@ -61,7 +78,7 @@ end
 -- Size reports can lag the server tree. Reject mixed generations before
 -- deriving a new target. Four rows of chrome and two rows of tolerance
 -- are empirical estimates for the local Mac client, not Rex guarantees.
-local chrome = 4
+local chrome = policy.chrome
 function M.measure(col, rows, overhead, tolerance)
   local padding = overhead or chrome
   local total = 0
@@ -71,7 +88,7 @@ function M.measure(col, rows, overhead, tolerance)
   end
   local function fits(node, height)
     local s = node.split
-    if not s then return math.abs(rows[node.block_id] + padding - height) <= (tolerance or 2) end
+    if not s then return math.abs(rows[node.block_id] + padding - height) <= (tolerance or policy.tolerance) end
     return fits(s.before, height*s.ratio) and fits(s.after, height*(1-s.ratio))
   end
   if fits(col.root, total + padding*col.count) then return total end
@@ -79,11 +96,12 @@ end
 
 -- Reserve up to one rounding row per neighbor. In tight stacks use
 -- half the per-pane surplus for rounding, leaving room for focus.
-function M.adaptive(share, total, count, minimum)
+function M.adaptive(share, total, count, minimum, overhead)
+  local padding = overhead or chrome
   if count == 1 then return share end
   if total <= minimum * count then return nil end
   local margin = math.min(1, (total / count - minimum) / 2)
-  local neighbor = (minimum + chrome + margin) / (total + count * chrome)
+  local neighbor = (minimum + padding + margin) / (total + count * padding)
   local cap = 1 - (count - 1) * neighbor
   if cap <= 1 / count then return nil end
   return math.min(share, cap)
@@ -101,7 +119,7 @@ local function change(out, s, before, after, ratio)
 end
 
 function M.plan(root, focus, share)
-  if share == nil then share = 0.8 end
+  if share == nil then share = policy.share end
   if not fraction(share) then return nil, 'invalid share' end
   local col, err = inspect(root, focus)
   if not col then return nil, err end

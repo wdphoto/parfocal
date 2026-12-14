@@ -7,6 +7,25 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+### Added
+
+- Remember a manually resized expanded pane's height as a percentage for
+  subsequent selections in that column, until the stack changes or toggle-off.
+- Check the active tab with **Parfocal: Status**. After a controller crash,
+  restore confirmed divider changes on the next toggle or keep the current layout.
+- Calibrate pane overhead with the optional `chrome_rows` setting.
+
+### Changed
+
+- Try the browser prototype with native keyboard controls, even without JavaScript.
+- Use macOS `lockf` instead of Perl to prevent duplicate controllers.
+
+### Fixed
+
+- Pause on unsupported layouts and non-terminal panes instead of exiting
+  with a pane expanded. Resume when the tab is safe to manage.
+- Retry transient client lookups and preserve manual divider edits during recovery.
+
 ## [0.0.5] - 2026-12-13
 
 ### Fixed

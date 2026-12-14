@@ -1,5 +1,34 @@
 # Rex compatibility — 2026-12-13
 
+#22/#23 recheck (2026-12-13): running Mac build 2275, bundled and PATH CLI
+1.0.1 (`fd6318a2`), connected server 1.0.1/API 31. Rechecked the installed
+skill, actions and resize schema (no conditional or batch write). Via gh:
+[stage dff6d5a8](https://github.com/wdphoto/parfocal/commit/dff6d5a8de92ab018a182286c2b05a5379b28153);
+community examples [smart-splits 13950be0](https://github.com/rawnly/smart-splits-backend-rex/tree/13950be0566162a54d8e5225dadf6de2399e2ea4)
+and [durable 0300f09d](https://github.com/fazxes/rex-durable/tree/0300f09d455e1bc398419acfa9057af2464cbe24).
+Superlogical MCP latest Mac 2338 (`696d1a33`), Server & CLI 1.0.2-preview.3
+(`b74a3a36`), [accordion request](https://discord.com/channels/1546797889009881158/1572745972956790894)
+still active. [Picker docs](https://www.superlogical.com/rex/docs/reference/lua#rexuipick123--125)
+support a status row; local config check accepts both actions with string
+keywords. Palette display and live recovery unverified.
+
+Audit item review (2026-12-13, read-only): no change to the running Mac build
+(2275, connected client 1.0.0), bundled/PATH CLI (1.0.1, `fd6318a2`), or
+connected server (1.0.1 / API 31). Rechecked the installed skill, registered
+actions, session layout and `session.resize_pane`: still no conditional or
+batch resize. The [CLI capture docs](https://www.superlogical.com/rex/docs/reference/cli#rex-capture)
+match the read-only capture of `parfocal-guest`. [Action error reporting](https://www.superlogical.com/rex/docs/customize/actions#errors)
+is documented; successful palette result display remains unverified. Via `gh`,
+[stage `dff6d5a8`](https://github.com/wdphoto/parfocal/commit/dff6d5a8de92ab018a182286c2b05a5379b28153),
+main `a8aaa024`, and the community pins `13950be0` and `af0a8ab7` were unchanged.
+MCP latest remains Mac 2338 (`696d1a33`) and Server & CLI 1.0.2-preview.3
+(`b74a3a36`); [accordion feedback](https://discord.com/channels/1546797889009881158/1572745972956790894)
+and [modified-click feedback](https://discord.com/channels/1546797889009881158/1569342966730854471)
+are active, not fixes. Physical Shift-click in Kaiju was reported, not reproduced.
+No live window, config or server changes.
+
+Audit recheck (2026-12-13, read-only): running Mac app PID 62833 from `/Applications/Rex.app` reports bundle 2275 and client version 1.0.0 via `client ls`. Bundled/PATH CLI 1.0.1 (`fd6318a2`), connected server 1.0.1 / API 31. Live `actions` lists `parfocal_toggle`, `demo_mode`, `recording_mode`. `api describe session.resize_pane` still has no revision or ratio precondition, and `api list` has no batch layout/ratio method. MCP latest is unchanged: Mac 1.0.1-preview.2 (2338), Server & CLI 1.0.2-preview.3. Docs list no plugin/package manager. [Where Each Function Works](https://www.superlogical.com/rex/docs/reference/lua#where-each-function-works) confirms `rex.on`/`rex.after` work only in scripts, not config, and `rex.ui.*` only inside actions. Events reference lists `block_owner_changed`, `client_connection_changed` and `active_window_changed`, which Parfocal doesn't use yet. Feedback statuses: accordion 1572745972956790894 active, plugins 1561995115671588904 deferred, config-hash 1581156354687500439 active. `gh`: Parfocal main `a8aaa024`, stage `dff6d5a8`, repo **private, no license**. Community pins: smart-splits `13950be0`, pankrashin/vim-rex-navigator `54c07b13` (both unchanged), paul-enz/vim-rex-navigator `af0a8ab7` (install convention: clone into the config dir, use `pcall(require)` and `setup()`). No live windows, config or server touched.
+
 Status recheck (2026-12-13): `gh` confirms [Parfocal main](https://github.com/wdphoto/parfocal/commit/a8aaa0248bef86e0d168f20ea2fa2675ddad1e27) at v0.0.5. No change to the running build, CLI/server versions, latest MCP releases, community example or action context below. Live actions list the toggle and both presets; no UI tests rerun.
 
 ## Mac resize shortcuts — 2026-12-13

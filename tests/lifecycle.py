@@ -83,7 +83,8 @@ def exercise(sid, work, label):
         stage(1920,1080)
         assert ratios()[0]==.57 and ratios()[1]<.22
         api('focus_block',block_id=b)
-        wait(lambda: ratios()[0]<.3)
+        wait(lambda: abs(ratios()[0]-.43)<1e-6)
+        assert ratios()[1]<.22
         for zoom in (True,False):
             api('zoom_block',block_id=b,zoom=zoom)
             time.sleep(.4)

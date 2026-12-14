@@ -44,11 +44,14 @@ def exercise(sid, work, label):
         baseline = ratio()
         print('Open ONLY the disposable session',label,'on the second app. Do not edit its layout.',flush=True)
         wait(lambda: len(apps())==2,60)
-        assert owner in apps()
+        pair = apps()
+        assert len(pair)==2 and owner in pair, 'Expected owner and one guest'
         api('focus_block',block_id=top)
         for _ in range(12):
             time.sleep(.15)
-            assert len(apps())==2 and ratio()==baseline and listener.poll() is None
+            assert apps()==pair, 'Shared client identities changed'
+            assert window()['focused_block_id']==top, 'Shared focus changed'
+            assert ratio()==baseline and listener.poll() is None
         print('Leave the test session on the second app now.',flush=True)
         wait(lambda: apps()=={owner},60)
         wait(lambda: ratio()>.6)
@@ -58,7 +61,9 @@ def exercise(sid, work, label):
             sp.run(cmd,check=True,timeout=5)
             assert listener.wait(timeout=5)==0
     assert ratio()==initial
+    print('PASS: restored original divider; awaiting fixture cleanup', flush=True)
 
 
 if __name__=='__main__':
     visible(sys.argv[1],'normal',exercise)
+    print('PASS: fixture cleanup and original session set verified')
