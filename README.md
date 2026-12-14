@@ -1,8 +1,6 @@
 # Parfocal
 
-Parfocal gives the terminal you're using more room in [Rex](https://www.superlogical.com/rex)
-on macOS. It moves the dividers in one vertical stack at a time. Your other
-terminals stay visible, in order, with their processes running.
+Parfocal gives the focused terminal more room in [Rex](https://www.superlogical.com/rex). For now, it works in local macOS sessions. Each column remembers its preferred split ratio. Panes expand vertically only.
 
 ```text
        Focus: editor                 Focus: tests
@@ -17,51 +15,18 @@ terminals stay visible, in order, with their processes running.
 └──────────────────────────┘   └──────────────────────────┘
 ```
 
-Each column remembers its selection. Drag a divider to set the expanded
-height for that column. The other columns, their widths and a full-width
-bottom pane stay put.
+<!-- Add the 22-second 720p demo link once the video is hosted. -->
 
-**Try it without Rex:** open [the prototype](prototypes/accordion.html)
-locally in a browser. Press **3** for two columns, then use the arrow keys.
-The animation illustrates the layout; Rex resizes in discrete steps.
+**Parfocal is experimental.**
 
 ## Get started
 
-Parfocal is experimental. Use a local Mac session with one Rex app connected.
-The [tested setup](docs/rex-compatibility.md) uses Mac build 2275 and Rex
-CLI/server 1.0.1 (API 31). Remote servers and Windows are not supported.
+1. [Set up Parfocal](docs/install.md) and stack two terminals vertically in a tab.
+2. Open the command palette and run **Parfocal: Toggle Accordion**.
+3. Switch panes to expand them. Drag a divider to set that column’s preferred height.
 
-1. Follow the [manual setup guide](docs/install.md). It links the checkout's
-   `lua/` directory beside your Rex configuration and registers two actions.
-   There is no installer, login service or default shortcut.
-2. In a disposable tab, split a terminal **below** another. Open the command
-   palette and run **Parfocal: Toggle Accordion**.
-3. Switch between the panes. With enough space, the focused pane gets about
-   80% of the stack, or 90% for four or more panes. Parfocal reduces that
-   share when neighbors need more rows.
-4. Run **Parfocal: Toggle Accordion** again to stop. Leave the tab active,
-   tiled, unzoomed and unshared so Parfocal can restore the dividers it
-   still controls. Manual edits take precedence.
+Run the toggle again to stop. Keep the tab active and unzoomed so Parfocal can restore the dividers it still controls. Manual edits take precedence.
 
-## When the layout doesn't move
+If resizing pauses, run **Parfocal: Status**. If it shows **recovery pending**, toggle once to attempt a restore or choose **Keep current layout** to leave the dividers as they are.
 
-Run **Parfocal: Status** in the affected tab. Zoom, visible floats, an
-inactive tab, unsupported layouts and extra app clients can pause resizing.
-Return to a [supported layout](docs/layout-contract.md) to resume.
-
-If Status shows **recovery pending** after a crash, the next toggle attempts
-to restore confirmed changes and stops. Toggle again to start. Choose
-**Keep current layout** instead to discard the recovery record without
-moving dividers. Recovery cannot guarantee restoration if the layout or
-app changed. Avoid other tools writing the same dividers concurrently.
-
-[Operation and recovery](docs/toggle.md) · [Row sizing](docs/row-measurement.md) ·
-[Update or uninstall](docs/install.md#update-or-uninstall)
-
-## Development
-
-Start with the [validation notes](docs/validation.md).
-The optional [Mac window presets](docs/resize-presets.md) and recording tools
-are separate from the accordion.
-
-[Changelog](CHANGELOG.md) · [MIT license](LICENSE)
+[Supported layouts](docs/layout-contract.md) · [Recovery](docs/toggle.md) · [Update or uninstall](docs/install.md#update-or-uninstall) · [Changelog](CHANGELOG.md) · [MIT license](LICENSE)
