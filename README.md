@@ -28,7 +28,9 @@ terminal divider moves will be discrete.
 - [Changelog](CHANGELOG.md)
 
 During early development, each completed milestone advances `0.0.N` by one.
-Individual commits stay under [Unreleased](CHANGELOG.md#unreleased) until then.
+We distribute Parfocal as source on GitHub, without an installer. The
+[changelog](CHANGELOG.md) is the only release history. We group notable
+changes under [Unreleased](CHANGELOG.md#unreleased) until they ship.
 
 ## Timed controller tests
 

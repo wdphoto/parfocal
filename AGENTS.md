@@ -10,7 +10,7 @@ A tab-scoped accordion for Rex. Expand the focused terminal in each column witho
 
 ## Workflow
 
-1. Track work and human feedback in Kaiju. Reference the item in the PR; automation is pending.
+1. Track work and human feedback in Kaiju. Reference the task in the PR; automation is pending.
 2. Branch from current `stage` as `feat/<topic>` or `fix/<topic>`. Test and open a PR into `stage`. Record what passed and what still needs human testing.
-3. Run the [daily-driver walkthrough](docs/daily-driver.md) on `stage`. Prepare `VERSION` and `CHANGELOG.md` there when ready.
+3. Run the [daily-driver walkthrough](docs/daily-driver.md) on `stage`. Prepare `VERSION` and `CHANGELOG.md` there when ready. Use [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/) for notable changes, not a commit log. Do not generate separate GitHub release notes.
 4. Release only by PR from `stage` into `main`. Merge without squashing, tag the merged commit `vX.Y.Z`, push the tag and fast-forward `stage` to `main`.

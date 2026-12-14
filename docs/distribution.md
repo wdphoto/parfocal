@@ -1,6 +1,10 @@
 # Distribution decision — 2026-12-12
 
-**No installer for now.** Develop and test from this checkout. Keep Rex in
+**GitHub source only.** Use the [manual setup guide](install.md). An installer
+is a Someday/Maybe idea, not a release requirement. [CHANGELOG.md](../CHANGELOG.md)
+is the only release history; do not publish separate release notes.
+
+Develop and test from this checkout. Keep Rex in
 charge of loading configuration and Git in charge of source history. Don't
 modify a personal config, fetch updates on startup, or install a login service.
 
