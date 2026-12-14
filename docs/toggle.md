@@ -77,7 +77,7 @@ the lock. Errors may leave a sibling `.log` file with CLI diagnostics.
 The controller discovers all tiled terminal columns, including columns above
 [a single full-width bottom terminal](resize-presets.md#kaiju-style-layout).
 The width and bottom-bar dividers stay under user control. It prefers 80% with a
-six-row neighbor target for two or three panes. Four or more use a 90%
+six-row neighbor target for two or three panes. See [row calibration](row-measurement.md). Four or more use a 90%
 ceiling and a three-row target. The controller debounces terminal size events
 for 240 ms, ignoring rounding changes of up to two total rows and leaving
 manual edits alone until focus changes. Compatible changes rebase the saved layout; retained

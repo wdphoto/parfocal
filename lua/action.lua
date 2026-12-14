@@ -1,5 +1,10 @@
 -- Pass absolute paths; never interpolate action arguments into shell source.
-return function(root, cli)
+return function(root, cli, options)
+  local chrome = options and options.chrome_rows
+  if chrome ~= nil then
+    assert(type(chrome) == 'number' and chrome >= 0 and chrome <= 12 and chrome == math.floor(chrome),
+      'chrome_rows must be an integer from 0 through 12')
+  end
   assert(root:sub(1,1) == '/' and cli:sub(1,1) == '/')
   local function command(ctx)
     assert(not ctx.server, 'Parfocal requires a local session')
@@ -25,6 +30,7 @@ return function(root, cli)
     description='Start or stop the accordion in this tab', keywords='pane resize',
     run=function(ctx)
       local argv = command(ctx)
+      if chrome ~= nil then argv[7] = 'chrome_rows='..chrome end
       local h = assert(rex.exec.start(argv, {detach=true}))
       local r, err = h:wait(.25)
       if not r then assert(err == 'timeout',err)

@@ -80,11 +80,12 @@ end
 
 -- Reserve up to one rounding row per neighbor. In tight stacks use
 -- half the per-pane surplus for rounding, leaving room for focus.
-function M.adaptive(share, total, count, minimum)
+function M.adaptive(share, total, count, minimum, overhead)
+  local padding = overhead or chrome
   if count == 1 then return share end
   if total <= minimum * count then return nil end
   local margin = math.min(1, (total / count - minimum) / 2)
-  local neighbor = (minimum + chrome + margin) / (total + count * chrome)
+  local neighbor = (minimum + padding + margin) / (total + count * padding)
   local cap = 1 - (count - 1) * neighbor
   if cap <= 1 / count then return nil end
   return math.min(share, cap)

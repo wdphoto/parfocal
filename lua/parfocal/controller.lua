@@ -6,6 +6,9 @@ return function(rex, validate)
   local args = rex.args
   local sid, wid = assert(args.sid), assert(args.wid)
   local discover = not validate
+  local chrome = args.chrome_rows and assert(tonumber(args.chrome_rows))
+  assert(not chrome or (chrome >= 0 and chrome <= 12 and chrome == math.floor(chrome)),
+    'invalid chrome_rows')
   local minimum = assert(tonumber(args.minimum_rows or (args.control and policy.minimum_rows) or 0))
   assert(minimum >= 0 and minimum == math.floor(minimum))
   -- Demo overrides can opt into dense sizing from four panes.
@@ -139,17 +142,21 @@ return function(rex, validate)
       if size.owner ~= owner or not size.rows or size.rows <= 0 then return nil, 'unsettled' end
       rows[id] = size.rows
     end
-    local total = geometry.measure(col, rows)
+    local total = geometry.measure(col, rows, chrome)
     -- Compact Mac headers can cost nearer three rows; still validate
     -- every leaf against the same split tree before accepting the sample.
-    if not total and floor <= policy.dense_rows and col.count >= policy.dense_count then total = geometry.measure(col, rows, policy.compact_chrome) end
+    if not chrome and not total and floor <= policy.dense_rows and col.count >= policy.dense_count then
+      total = geometry.measure(col, rows, policy.compact_chrome)
+    end
     -- Rex clamps the two new leaves when splitting an already small pane.
     if not total and discover and col.count >= policy.dense_count then
-      total = geometry.measure(col, rows, policy.chrome, policy.dense_tolerance) or
-        geometry.measure(col, rows, policy.compact_chrome, policy.dense_tolerance)
+      total = geometry.measure(col, rows, chrome or policy.chrome, policy.dense_tolerance)
+      if not chrome and not total then
+        total = geometry.measure(col, rows, policy.compact_chrome, policy.dense_tolerance)
+      end
     end
     if not total then return nil, 'unsettled' end
-    return geometry.adaptive(preferred, total, col.count, floor), nil, total
+    return geometry.adaptive(preferred, total, col.count, floor, chrome), nil, total
   end
 
   local function restoration(state)

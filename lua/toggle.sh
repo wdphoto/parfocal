@@ -60,8 +60,12 @@ generation=$(/usr/bin/uuidgen)
 recover=false
 if [ -f "$journal" ]; then recover=true; fi
 exec 8>&-
+case "${5-}" in
+    chrome_rows=*) set -- "$5" ;;
+    *) set -- ;;
+esac
 "$cli" --autostart=false do -s "$sid" "$root/accordion.lua" --fail-fast \
     "sid=$sid" "wid=$wid" discover=true "control=$lock/stop" \
-    "status=$lock.status" "wrapper=$$" "journal=$journal" "recover=$recover" "generation=$generation" \
+    "status=$lock.status" "wrapper=$$" "journal=$journal" "recover=$recover" "generation=$generation" "$@" \
     >"$lock.log" 2>&1 || { tail -n 6 "$lock.log" >&2; exit 1; }
 rm -f "$lock.log"
