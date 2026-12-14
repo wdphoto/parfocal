@@ -1,4 +1,4 @@
-# Terminal row calibration · task #28
+# Terminal row calibration
 
 On Mac build 2275, CLI/server 1.0.1 (API 31), the current font and header
 settings gave these **examples**, not guarantees. Each preset passed 137

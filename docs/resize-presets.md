@@ -43,9 +43,9 @@ end
 
 Validate changed config with `rex --autostart=false config check`. Reload only when it is safe for connected clients; installing the helper doesn't require restarting the server.
 
-## Kaiju-style layout
+## Full-width bottom pane
 
-Split a full-width terminal below, then split **the top region** left/right. The two upper columns may be single panes or vertical terminal stacks. This includes the Kaiju example: one upper-left pane, an upper-right two-pane stack, and one full-width bottom shell. Parfocal reflows visited upper stacks after a native resize. Rex scales all panes with the frame, including the bar. You can still drag the bar height or column widths; Parfocal doesn't write those dividers. Focusing the bar leaves the upper selections alone. Turning off Parfocal restores still-managed stack dividers without undoing a manual bar or column-width change.
+Split a full-width terminal below, then split **the top region** left/right. The two upper columns may be single panes or vertical terminal stacks. For example: one upper-left pane, an upper-right two-pane stack, and one full-width bottom shell. Parfocal reflows visited upper stacks after a native resize. Rex scales all panes with the frame, including the bar. You can still drag the bar height or column widths; Parfocal doesn't write those dividers. Focusing the bar leaves the upper selections alone. Turning off Parfocal restores still-managed stack dividers without undoing a manual bar or column-width change.
 
 ## Verification
 

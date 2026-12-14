@@ -1,4 +1,4 @@
-# Which dividers can move? (task #27)
+# Which dividers can move?
 
 **Vertical stacks only.** A horizontal divider that separates columns never
 moves. Each column can be a single terminal or a tree of vertically stacked

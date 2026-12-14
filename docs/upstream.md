@@ -1,6 +1,6 @@
 # Rex feedback drafts · 2026-12-13
 
-Task #29. For the maintainer to post, not submitted. Superlogical community
+For the maintainer to post, not submitted. Superlogical community
 statuses below are not release commitments. Recheck the threads before posting.
 
 **New request: conditional or batched split resize.** Searches for “resize”
