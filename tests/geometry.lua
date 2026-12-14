@@ -149,6 +149,24 @@ local restored = apply(grown,assert(geometry.restore(grown,banded,'d')))
 same(restored,split('band',columns,leaf('bar'),.71))
 assert(#assert(geometry.restore(grown,banded,'bar')) == 0)
 
+-- Task #27: only unambiguous vertical stacks. A full-height sidebar
+-- alongside a 2x2 grid is structural even though its width is asymmetric.
+local sidebar = split('sidebar',leaf('side'),columns,.21,'horizontal')
+local expanded = apply(sidebar,assert(geometry.plan(sidebar,'b')))
+close(expanded.split.after.split.before.split.ratio,.20)
+close(expanded.split.ratio,.21)
+close(expanded.split.after.split.ratio,.42)
+same(expanded.split.after.split.after,right)
+assert(#assert(geometry.plan(sidebar,'side')) == 0)
+same(apply(expanded,assert(geometry.restore(expanded,sidebar,'b'))),sidebar)
+-- A single-column footer is indistinguishable from a third terminal.
+local footer = split('footer',left,leaf('extra'),.75)
+local mixed = split('outer',footer,right,.45,'horizontal')
+assert(assert(geometry.index(mixed)).by_id.extra.count == 3)
+assert(not geometry.index(split('top',leaf('banner'),columns)))
+assert(not geometry.index(split('interior',a,split('cross',b,c,.5,'horizontal'))))
+assert(not geometry.index(split('side',leaf('sidebar'),banded,.22,'horizontal')))
+
 assert(#geometry.plan(split('ab',a,b,0.8+1e-11),'a') == 0)
 assert(#geometry.plan(split('ab',a,b,0.8+1e-6),'a') == 1)
 assert(not geometry.restore(second,first.split.before,'b'))
