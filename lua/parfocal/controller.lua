@@ -374,7 +374,8 @@ return function(rex, validate)
   local function on(name, fn) rex.on(name, guarded(fn)) end
 
   local retries, retrying_reflow = 0, false
-  local function run(disable, reflow)
+  local reflow_due, reflow_columns
+  local function run(disable, reflow, in_batch)
     local ok, result, detail = pcall(update, disable, reflow)
     if disable then
       if ok and result == 'stale' then ok, result, detail = pcall(update, true) end
@@ -387,7 +388,8 @@ return function(rex, validate)
     if not ok or result == 'stale' or result == 'unsettled' then
       -- A newer view owns focus work. Don't consume it with a size retry.
       if reflow and ok then
-        if result == 'unsettled' then publish('Paused', 'waiting for terminal sizes') end
+        if not in_batch and result == 'unsettled' then publish('Paused', 'waiting for terminal sizes') end
+        reflow_due = false
         return result
       end
       retries = retries + 1
@@ -410,25 +412,37 @@ return function(rex, validate)
       return finish(1, ok and 'unstable layout' or tostring(result), true)
     end
     retries = 0
-    if not result then publish('Active', 'managing this tab') end
+    if reflow_due and not result then return reflow_columns() end
+    if result then reflow_due = false end
+    if not result and not in_batch then publish('Active', 'managing this tab') end
     return result
   end
 
   -- Window resizes do not advance session.view.revision. Coalesce terminal
   -- notifications separately so they cannot cancel or delay focus work.
   local resize_timer
+  reflow_columns = function()
+    reflow_due = false
+    local keys, unsettled = {}, false
+    for key in pairs(selected) do keys[#keys+1] = key end
+    for _, key in ipairs(keys) do
+      local result = run(false, key, true)
+      if stopped then return end
+      if result == 'unsettled' then unsettled = true
+      elseif result then return result end
+    end
+    if unsettled then publish('Paused', 'waiting for terminal sizes')
+    elseif #keys > 0 then publish('Active', 'managing this tab') end
+  end
   if discover then
     on('terminal.size_changed', function(ctx)
       if stopped or ctx.session_id ~= sid or not original then return end
       if resize_timer then resize_timer:cancel() end
       resize_timer = after(policy.reflow_delay, function()
         resize_timer = nil
-        if stopped or pending then return end
-        local keys = {}
-        for key in pairs(selected) do keys[#keys+1] = key end
-        for _, key in ipairs(keys) do
-          if run(false, key) or stopped then return end
-        end
+        -- Remember only the notification, never a plan or a snapshot.
+        if pending then reflow_due = true; return end
+        reflow_columns()
       end)
     end)
   end
