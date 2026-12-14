@@ -20,7 +20,27 @@ Switch focus from **Editor** to **Tests**. Only the divider between them moves.
 └────────────────────────┘        └────────────────────────┘
 ```
 
-Each column remembers its own preferred height. The 80/20 split shown here adjusts to fit the available rows.
+## Stack layouts
+
+Combine different stacks side by side. Each column remembers its own expanded pane (`>`) and preferred height.
+
+```text
+      2-up              3-up              4-up
+┌───────────────┬─────────────────┬─────────────────┐
+│   Shell       │   Editor        │ > Server        │
+├───────────────┼─────────────────┤                 │
+│ > Editor      │ > Tests         │                 │
+│               │                 │                 │
+│               │                 ├─────────────────┤
+│               │                 │   Worker        │
+│               │                 ├─────────────────┤
+│               │                 │   Cache         │
+│               ├─────────────────┼─────────────────┤
+│               │   Logs          │   Queue         │
+└───────────────┴─────────────────┴─────────────────┘
+```
+
+By default, the expanded pane gets up to 80% of a two- or three-pane stack, or 90% with four or more panes. Smaller windows leave more room for the other panes.
 
 ## Get started
 
