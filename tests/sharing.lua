@@ -176,5 +176,45 @@ fake.args.control = '/dev/null'
 event('client_connected',{})
 assert(stopped == 0 and ratio == .63)
 print('PASS: transient client lookup retries without stopping or losing focus')
+local journal = require('parfocal.journal')
+local save, resize = journal.save, fake.session.resize_pane
+for _, stale in ipairs({true,false}) do
+  stopped, focus, ratio, writes = nil, 'a', .63, {}
+  fake.args.control = '/dev/null/not-a-file'
+  fake.args.journal, fake.args.generation = os.tmpname(), 'fixture'
+  local function owned()
+    local file = assert(io.open(fake.args.journal))
+    local data = file:read('*a')
+    file:close()
+    return assert(rex.json.decode(data)).applied[split_id]
+  end
+  if stale then
+    fake.session.resize_pane = function(op)
+      ratio = op.ratio
+      return {revision=revision}
+    end
+  end
+  start()
+  drain()
+  if not stale then
+    assert(owned() == .8)
+    local saves = 0
+    journal.save = function(...)
+      saves = saves + 1
+      if saves == 1 then error('temporary journal error') end
+      return save(...)
+    end
+    ratio = .61
+    changed()
+    assert(saves == 2)
+    journal.save = save
+  end
+  assert(not stopped and not owned())
+  fake.args.control = '/dev/null'
+  event('client_connected',{})
+  assert(stopped == 0 and ratio == (stale and .8 or .61))
+  fake.session.resize_pane = resize
+end
+print('PASS: stale resize cannot claim ownership; failed release persists on retry')
 assert(os.remove(status))
 print('PASS: fatal recovery restores only unchanged owned dividers')

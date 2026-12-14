@@ -17,7 +17,7 @@ return function(root, cli)
     argv[7] = 'status'
     local r = assert(rex.exec(argv))
     assert(r.ok, r.stderr)
-    return r.stdout:match('^([^\n]+)\n?([^\n]*)')
+    return r.stdout:match('^([^\n]+)\n?([^\n]*)\n?([^\n]*)')
   end
 
   rex.action{
@@ -29,7 +29,8 @@ return function(root, cli)
       local r, err = h:wait(.25)
       if not r then assert(err == 'timeout',err)
       else assert(r.ok,r.stderr) end
-      return status(argv)
+      local title = status(argv)
+      return title
     end,
   }
   rex.action{
@@ -37,8 +38,21 @@ return function(root, cli)
     description='Show the controller state and last reason for this tab',
     keywords='paused stopped accordion',
     run=function(ctx)
-      local title, subtitle = status(command(ctx))
-      rex.ui.pick{items={{id='status',title=title,subtitle=subtitle}}}
+      local argv = command(ctx)
+      local title, subtitle, token = status(argv)
+      local items = {{id='status',title=title,subtitle=subtitle}}
+      if token and token ~= '' then
+        items[2] = {id='keep',title='Keep current layout',
+          subtitle='Discard the recovery record without moving any dividers'}
+      end
+      if rex.ui.pick{items=items} == 'keep' then
+        local current = command(ctx)
+        assert(argv[5] == current[5] and argv[6] == current[6], 'tab changed')
+        argv[7], argv[8] = 'keep', token
+        local r = assert(rex.exec(argv))
+        assert(r.ok, r.stderr)
+        return 'Kept current layout'
+      end
     end,
   }
 end

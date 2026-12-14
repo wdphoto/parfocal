@@ -32,6 +32,17 @@ local function log(message)
 end
 
 -- Expected pauses return a reason; a changed identity must end the binding.
+-- Never infer ownership from an intended write. A crash between the Rex
+-- acknowledgment and rename leaves the new ratio unconfirmed: keep it.
+local journal = args.journal and require('parfocal.journal')
+local recorded, dirty = args.recover == true, false
+local function checkpoint()
+  if not journal then return end
+  dirty = true
+  journal.save(args, original, layer_id, app_id, applied)
+  recorded, dirty = true, false
+end
+
 local last_status
 local function publish(state, reason)
   if not args.status then return end
@@ -216,6 +227,7 @@ local function pause(reason, fatal)
 end
 
 local function update(disable, reflow, recovering)
+  if dirty then checkpoint() end
   local start, previous_revision = os.clock(), seen
   local state, unavailable, fatal = snapshot()
   -- A size callback can read a newer focus before its view notification.
@@ -229,6 +241,9 @@ local function update(disable, reflow, recovering)
   if app == false then return pause(why, changed) end
   suspended = false
   if disable and not original then return end
+  if recovering and not geometry.restore(state.root, original, state.focus) then
+    return 'fatal', 'topology changed'
+  end
   local released = {}
   for id, ratio in pairs(applied) do
     local split = state.index.splits[id]
@@ -238,11 +253,10 @@ local function update(disable, reflow, recovering)
       mark_manual(state.index, id)
     end
   end
-  -- On failure never rebase ownership onto a different tree.
-  if recovering and not geometry.restore(state.root, original, state.focus) then
-    return 'fatal', 'topology changed'
-  end
+  local before = original
   if discover and not recovering then reconcile(state, released) end
+  -- A manual release or topology rebase can be the last event before a crash.
+  if recorded and (next(released) or original ~= before) then checkpoint() end
   if reflow and not selected[reflow] then return end
   local target = reflow and selected[reflow] or state.focus
   local col = state.index.by_id[target]
@@ -271,6 +285,7 @@ local function update(disable, reflow, recovering)
 
   -- Each write can race with focus, a drag or a topology change. Only
   -- continue if the next snapshot matches the preceding write revision.
+  if #plan > 0 and not recorded then checkpoint() end
   local expected = seen
   for _, op in ipairs(plan) do
     local current, reason, lost = snapshot()
@@ -286,11 +301,13 @@ local function update(disable, reflow, recovering)
     if not reflow then selected[key] = nil end
     local result = assert(rex.session.resize_pane{session_id=sid, direction=op.direction,
       before_block_id=op.before_block_id, after_block_id=op.after_block_id, ratio=op.ratio})
+    -- A stale/no-op reply cannot establish ownership of the requested ratio.
+    if result.revision ~= expected + 1 then return 'stale' end
     if disable then applied[op.split_id] = nil else applied[op.split_id] = op.ratio end
     writes = writes + 1
+    checkpoint()
     log(string.format('%s %.8f revision=%s work_ms=%.3f', disable and 'restore' or 'resize',
       op.ratio, result.revision, (os.clock()-start)*1000))
-    if result.revision ~= expected + 1 then return 'stale' end
     expected = result.revision
     seen = expected
   end
@@ -307,10 +324,33 @@ local function finish(code, reason, recover)
       reason = reason..'; restore skipped: '..tostring(detail or result)
     end
   end
+  if recorded and not next(applied) and not args.recover then
+    local removed, why = os.remove(args.journal)
+    if not removed then code, reason = 1, tostring(why) end
+  end
   local saved, err = pcall(publish, 'Stopped', reason)
   if not saved then log('status failed: '..tostring(err)) end
   log(string.format('stop events=%d reads=%d writes=%d reason=%s', events, reads, writes, reason))
   rex.stop(code)
+end
+
+-- Recovery is a one-shot operation. Do not register the normal handlers
+-- or allow an unsafe/malformed journal to fall through into a fresh enable.
+if args.recover then
+  rex.after(.001, function()
+    local ok, err = pcall(function()
+      local saved = journal.load(args)
+      original, layer_id, app_id = saved.original, saved.layer, saved.app
+      applied = saved.applied
+      local result, why = update(true, nil, true)
+      if result == 'stale' then result, why = update(true, nil, true) end
+      assert(not result, why or result)
+      assert(os.remove(args.journal))
+    end)
+    if ok then finish(0, 'recovered '..writes..' confirmed dividers; kept other ratios')
+    else finish(1, 'recovery blocked: '..tostring(err)) end
+  end)
+  return
 end
 
 -- Include event and timer code in the failure boundary, not just layout work.
