@@ -7,7 +7,8 @@ an installer, compiled helper or login service.
 
 ## Code map
 
-- `lua/action.lua` registers the two palette actions. `lua/toggle.sh` owns
+- `lua/action.lua` registers the two palette actions. `lua/platform/macos.lua`
+  translates their requests into shell arguments. `lua/toggle.sh` owns
   startup, the inherited per-tab lock, stop requests and status probes.
 - `lua/accordion.lua` starts the controller. `lua/parfocal/controller.lua`
   handles events, ownership, suspension and restoration. Keep Rex calls
@@ -49,9 +50,9 @@ python3 -B tests/locks.py
 python3 -B tests/install.py
 ```
 
-The last two require macOS. The install test clones **committed HEAD**;
-it cannot validate uncommitted changes. Use a temporary config and
-`rex --autostart=false config check PATH` to check those.
+The last two require macOS. The install test clones **committed HEAD** by
+default. Run `python3 -B tests/install.py --working-tree` to check pending
+edits instead. Both modes use temporary configs and fake palette interaction.
 
 Ask before changing live windows or configuration. With approval, run
 [the relevant live tests](docs/validation.md) sequentially in disposable
