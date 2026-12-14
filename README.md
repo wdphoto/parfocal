@@ -60,7 +60,7 @@ app changed. Avoid other tools writing the same dividers concurrently.
 
 ## Development
 
-Start with [the contributor guide](AGENTS.md) and [validation notes](docs/validation.md).
+Start with the [validation notes](docs/validation.md).
 The optional [Mac window presets](docs/resize-presets.md) and recording tools
 are separate from the accordion.
 
