@@ -1,0 +1,67 @@
+-- Run in the temporary config directory created by tests/install.py.
+-- Fake only the Rex boundary. No real action, UI or process is invoked.
+local root, cli = '/tmp/module $(test)', '/tmp/Rex Server/rex'
+local actions, calls, pick = {}, {}, nil
+local window, focus = 'w', 'b'
+local ctx = {session_id='s', block_id=focus}
+local output = 'Active: managing this tab\nrevision 42\n'
+local function check(argv)
+  calls[#calls+1] = argv
+  for i, value in ipairs({'/bin/sh',root..'/toggle.sh',cli,root,'s','w'}) do
+    assert(argv[i] == value, 'bad argv at '..i)
+  end
+end
+
+rex = {
+  action=function(def) actions[def.name] = def.run end,
+  session={view=function()
+    return {session_id='s', active_window_id=window,
+      windows={{window_id=window, focused_block_id=focus}}}
+  end},
+  ui={pick=function(opts) return pick(opts.items) end},
+  exec=setmetatable({
+    start=function(argv, opts)
+      check(argv)
+      assert(opts.detach)
+      return {wait=function(_, timeout)
+        assert(timeout == .25)
+        return nil, 'timeout'
+      end}
+    end,
+  }, {__call=function(_, argv)
+    check(argv)
+    return {ok=true, stdout=output}
+  end}),
+}
+
+local register = require('parfocal.action')
+assert(not pcall(register, root, cli, {chrome_rows=13}))
+assert(not pcall(register, root, 'rex'))
+register(root, cli)
+assert(actions.parfocal_toggle(ctx) == 'Active: managing this tab')
+assert(#calls == 2 and #calls[1] == 6 and calls[2][7] == 'status')
+register(root, cli, {chrome_rows=0})
+actions.parfocal_toggle(ctx)
+assert(calls[3][7] == 'chrome_rows=0' and #calls[4] == 7)
+assert(not pcall(actions.parfocal_toggle, {session_id='s', server='remote'}))
+assert(not pcall(actions.parfocal_toggle, {session_id='other'}))
+assert(not pcall(actions.parfocal_toggle, {session_id='s', block_id='other'}))
+assert(#calls == 4)
+
+pick = function(items) assert(#items == 1 and items[1].subtitle == 'revision 42') end
+actions.parfocal_status(ctx)
+assert(#calls == 5)
+output = 'Stopped: recovery pending\nlast state\nopaque token\n'
+pick = function(items)
+  assert(items[2].id == 'keep')
+  window = 'other'
+  return 'keep'
+end
+local ok, err = pcall(actions.parfocal_status, ctx)
+assert(not ok and tostring(err):find('tab changed', 1, true))
+assert(#calls == 6 and calls[6][7] == 'status')
+window = 'w'
+pick = function() return 'keep' end
+assert(actions.parfocal_status(ctx) == 'Kept current layout')
+assert(#calls == 8 and calls[8][7] == 'keep' and calls[8][8] == 'opaque token')
+print('PASS: palette targets, Mac arguments, local-only toggle and guarded Keep')
