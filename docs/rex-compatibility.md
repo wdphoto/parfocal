@@ -1,5 +1,27 @@
 # Rex compatibility — 2026-12-13
 
+## Controller portability — 2026-12-13
+
+Running Mac build 2275 (client 1.0.0); bundled and PATH CLI 1.0.1
+(`fd6318a2`); local connected server 1.0.1, API 31. Installed skill and
+live action list checked: Toggle and both window presets, **not** Status.
+No config reload. No conditional resize or listener lock/stop method in
+the live API. `client.set_script` replaces a client's scripts; not a
+per-tab listener registry. A read-only `rex do` probe found Lua 5.1,
+events, timers and exec, no top-level rex.lock, rex.ipc or rex.storage.
+See [architecture and pinned community code](architecture.md).
+
+Via gh: private [stage 84a5966](https://github.com/wdphoto/parfocal/commit/84a5966c3acea8fa2fa94e7b4ffc2d032b7bf02e).
+Superlogical MCP: latest Mac 1.0.1-preview.2 build 2338 (`696d1a33`),
+Server & CLI 1.0.2-preview.3 (`b74a3a36`), no relevant change.
+[Config event hooks](https://discord.com/channels/1546797889009881158/1580195707107803197),
+[plugins](https://discord.com/channels/1546797889009881158/1568529376382029904)
+and [accordion](https://discord.com/channels/1546797889009881158/1572745972956790894)
+remain active requests, not releases. [Execution contexts](https://www.superlogical.com/rex/docs/reference/lua#where-each-function-works)
+still separate script events from config UI. Windows and Linux not tested.
+
+## Earlier checks
+
 #22/#23 recheck (2026-12-13): running Mac build 2275, bundled and PATH CLI
 1.0.1 (`fd6318a2`), connected server 1.0.1/API 31. Rechecked the installed
 skill, actions and resize schema (no conditional or batch write). Via gh:
