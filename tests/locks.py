@@ -64,4 +64,14 @@ while [ ! -f "$HOME/release" ]; do sleep .05; done
             assert status().startswith('Stopped: unexpected exit')
         else:
             assert status() == record.read_text()
-    print('PASS: status, orphan exclusion, crash recovery, stop and cleanup')
+    journal = home/'Library/Application Support/parfocal/session-tab.json'
+    journal.write_text('first')
+    token = status().splitlines()[2]
+    journal.write_text('second')
+    for invalid in ('', token):
+        result = subprocess.run(cmd + ['keep', invalid], env=env, capture_output=True, timeout=2)
+        assert result.returncode and journal.read_text() == 'second'
+    assert status().startswith('Stopped: recovery pending')
+    subprocess.run(cmd + ['keep', status().splitlines()[2]], env=env, check=True, timeout=2)
+    assert not journal.exists() and status().startswith('Stopped: kept current layout')
+    print('PASS: status, orphan exclusion, crash recovery, guarded Keep, stop and cleanup')

@@ -212,6 +212,40 @@ event('client_connected',{})
 assert(stopped == 0 and ratio == .63)
 print('PASS: transient client lookup retries without stopping or losing focus')
 local journal = require('parfocal.journal')
+-- Exercise the actual writer used for both Status and recovery records.
+do
+  local path = os.tmpname()
+  local args = {journal=path,sid='test',wid='tab'}
+  journal.replace(path, '{broken')
+  assert(not pcall(journal.load,args))
+  local open, rename = io.open, os.rename
+  for _, fault in ipairs({'short','write','close','rename'}) do
+    io.open = function(name,mode)
+      local f = assert(open(name,mode))
+      if name ~= path..'.tmp' or mode ~= 'w' then return f end
+      return {
+        write=function(_,data)
+          if fault=='write' then return nil,'write failed' end
+          return f:write(fault=='short' and data:sub(1,2) or data)
+        end,
+        close=function()
+          assert(f:close())
+          if fault=='close' then return nil,'close failed' end
+          return true
+        end,
+      }
+    end
+    if fault=='rename' then os.rename=function() return nil,'rename failed' end end
+    local ok = pcall(journal.replace,path,'replacement')
+    io.open, os.rename = open, rename
+    local file = assert(open(path))
+    assert(not ok and file:read('*a')=='{broken',fault)
+    assert(file:close())
+  end
+  assert(os.remove(path..'.tmp'))
+  assert(os.remove(path))
+  assert(not pcall(journal.load,args))
+end
 local save, resize = journal.save, fake.session.resize_pane
 for _, stale in ipairs({true,false}) do
   stopped, focus, ratio, writes = nil, 'a', .63, {}
@@ -251,5 +285,22 @@ for _, stale in ipairs({true,false}) do
   fake.session.resize_pane = resize
 end
 print('PASS: stale resize cannot claim ownership; failed release persists on retry')
+stopped, focus, ratio, writes = nil, 'a', .63, {}
+fake.args.control, fake.args.journal = '/dev/null/not-a-file', os.tmpname()
+start(); drain()
+assert(ratio == .8)
+local remove = os.remove
+os.remove = function(path)
+  if path==fake.args.journal then return nil, 'remove failed' end
+  return remove(path)
+end
+fake.args.control = '/dev/null'
+event('client_connected',{})
+os.remove = remove
+assert(stopped==1 and ratio==.63)
+expect_status('Stopped: recovery pending')
+assert(not next(journal.load(fake.args).applied))
+assert(remove(fake.args.journal))
+print('PASS: incomplete records rejected; failed removal reports pending recovery')
 assert(os.remove(status))
 print('PASS: fatal recovery restores only unchanged owned dividers')

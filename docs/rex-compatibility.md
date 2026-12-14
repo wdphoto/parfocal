@@ -1,4 +1,13 @@
-# Rex compatibility — 2026-12-13
+# Rex compatibility — 2026-12-14
+
+#37 recheck: running Mac build 2275, bundled and PATH CLI 1.0.1
+(`fd6318a2`), connected server 1.0.1/API 31. Installed skill and live
+actions checked: Toggle only; no reload. No conditional resize in
+`api describe session.resize_pane` or the [Mac resize action](https://www.superlogical.com/rex/docs/reference/mac-actions#action-pane-resize).
+GitHub via gh: [stage 84a5966](https://github.com/wdphoto/parfocal/commit/84a5966c3acea8fa2fa94e7b4ffc2d032b7bf02e);
+both community pins below unchanged. Superlogical MCP latest Mac 2338
+(`696d1a33`), Server & CLI preview.3 (`b74a3a36`), accordion request
+still active. Live frame reflow not retested.
 
 ## Controller portability — 2026-12-13
 

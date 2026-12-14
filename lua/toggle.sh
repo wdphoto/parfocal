@@ -20,7 +20,8 @@ if [ -d "$lock" ] && [ ! -f "$lock/managed" ]; then busy=true; fi
 
 # Never let a stale Keep choice stop a new runner or discard another record.
 if [ "${5-}" = keep ]; then
-    if "$busy" || [ ! -f "$journal" ] || [ "$(/usr/bin/openssl dgst -sha256 < "$journal")" != "$6" ]; then
+    if "$busy" || [ ! -f "$journal" ] || [ -z "${6-}" ] ||
+        ! digest=$(/usr/bin/openssl dgst -sha256 < "$journal") || [ "$digest" != "$6" ]; then
         echo "Controller or journal changed; check Status again" >&2
         exit 1
     fi
@@ -36,7 +37,10 @@ if [ "${5-}" = status ]; then
     elif [ -f "$journal" ]; then
         echo "Stopped: recovery pending; toggle to restore"
         if [ -f "$lock.status" ]; then head -n 1 "$lock.status"; else echo; fi
-        /usr/bin/openssl dgst -sha256 < "$journal"
+        # Still report pending recovery if Keep cannot be offered safely.
+        if digest=$(/usr/bin/openssl dgst -sha256 < "$journal"); then
+            printf '%s\n' "$digest"
+        fi
     elif [ -f "$lock.status" ] && grep -q '^Stopped:' "$lock.status"; then
         head -n 2 "$lock.status"
     elif [ -f "$lock.status" ] || [ -d "$lock" ] || [ -f "$lock.log" ]; then
