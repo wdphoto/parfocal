@@ -51,7 +51,7 @@ def exercise(sid, work, label):
     start = layout()
     print('initial',rows(columns[0]),rows(columns[1]))
     args = dict(sid=sid,wid=window()['window_id'],columns=columns,minimum_rows=6,seconds=8)
-    proc = sp.Popen([*REX,'do','-s',sid,'lua/accordion.lua','--args',json.dumps(args),
+    proc = sp.Popen([*REX,'do','-s',sid,'tests/fixture.lua','--args',json.dumps(args),
                      '--fail-fast'],stdout=sp.PIPE,text=True)
     try:
         time.sleep(.35)
@@ -97,7 +97,7 @@ def exercise(sid, work, label):
     # Edit one of the two left dividers. The managed sibling and both right
     # dividers must still restore; the edited split must retain its new ratio.
     args['seconds'] = 2
-    with sp.Popen([*REX,'do','-s',sid,'lua/accordion.lua','--args',json.dumps(args),
+    with sp.Popen([*REX,'do','-s',sid,'tests/fixture.lua','--args',json.dumps(args),
                    '--fail-fast'],stdout=sp.PIPE,text=True) as proc:
         time.sleep(.45)
         assert dict(weights(layout()['before']))[b] > 1/3

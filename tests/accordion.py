@@ -44,7 +44,7 @@ def exercise(sid, case, log):
 
     check(bottom,.63)
     duration = 5 if case == 'normal' else 1.2
-    proc = sp.Popen([*REX, 'do', '-s', sid, 'lua/accordion.lua', 'sid='+sid, 'wid='+wid,
+    proc = sp.Popen([*REX, 'do', '-s', sid, 'tests/fixture.lua', 'sid='+sid, 'wid='+wid,
                      'top='+top, 'bottom='+bottom, 'seconds='+str(duration), '--fail-fast'], stdout=log)
     try:
         for _ in range(80):
@@ -92,11 +92,14 @@ def exercise(sid, case, log):
             rex('split', '-s', sid, '--split=below', *CHILD)
         status = proc.wait(timeout=duration+2)
         assert (status != 0) == (case == 'topology'), output()
+        # A stop diagnostic can say "restore skipped" without a write.
+        operations = [line.split()[0] for line in output().splitlines()
+                      if line.startswith(('restore ', 'resize '))]
         if case == 'normal':
             check(bottom,.63)
-            assert output().count('restore ') == 1
+            assert operations.count('restore') == 1
         else:
-            assert 'restore ' not in output() and output().count('resize ') == 1
+            assert operations == ['resize'], output()
             if case == 'topology':
                 assert 'unexpected pair' in output()
             else:

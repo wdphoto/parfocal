@@ -33,7 +33,7 @@ Individual commits stay under [Unreleased](CHANGELOG.md#unreleased) until then.
 Run `python3 -B tests/accordion.py` from this directory. It creates disposable
 sessions and runs the controller in each, with no changes to init.lua.
 
-`lua/accordion.lua` also supports a strict, timed test mode. The test driver supplies
+`tests/fixture.lua` runs the controller in strict, timed test mode. The test driver supplies
 `-s SESSION`, matching `sid`, `wid`, and a positive `seconds` duration
 capped at 120. Specify a pair with `top` and `bottom`, or use `--args` with
 `columns: [[A, B, C], [D, E, F]]` (full block IDs, left-to-right columns,

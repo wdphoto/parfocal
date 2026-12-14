@@ -1,0 +1,460 @@
+local geometry = require('parfocal.geometry')
+local policy = require('parfocal.policy')
+
+-- Each call owns one independent controller, including its timers and bindings.
+return function(rex, validate)
+  local args = rex.args
+  local sid, wid = assert(args.sid), assert(args.wid)
+  local discover = not validate
+  local minimum = assert(tonumber(args.minimum_rows or (args.control and policy.minimum_rows) or 0))
+  assert(minimum >= 0 and minimum == math.floor(minimum))
+  -- Demo overrides can opt into dense sizing from four panes.
+  local dense = args.dense_rows and assert(tonumber(args.dense_rows))
+  assert(not dense or (dense >= 1 and dense == math.floor(dense)))
+  local seconds = tonumber(args.seconds)
+  local share = assert(tonumber(args.share or policy.share))
+  local delay = assert(tonumber(args.delay_ms or policy.delay_ms)) / 1000
+  assert(share > 0.5 and share <= 0.95 and delay >= 0 and delay <= 0.1)
+  assert((seconds and seconds > 0 and seconds <= 120) or
+    (discover and not seconds and type(args.control) == 'string'))
+  assert(assert(rex.session.view{}).session_id == sid, 'listener session mismatch')
+  local original, layer_id, app_id
+  local selected, applied, heights, manual = {}, {}, {}, {}
+  local seen, pending, stopped = -1, nil, false
+  local suspended = false
+  local reads, writes, events = 0, 0, 0
+
+  local function log(message)
+    -- Detached controllers keep failure diagnostics, not a permanent activity log.
+    if args.control and not stopped and not message:match('^reflow stopped') then return end
+    print(message)
+    io.flush()
+  end
+
+  -- Expected pauses return a reason; a changed identity must end the binding.
+  -- Never infer ownership from an intended write. A crash between the Rex
+  -- acknowledgment and rename leaves the new ratio unconfirmed: keep it.
+  local journal = args.journal and require('parfocal.journal')
+  local recorded, dirty = args.recover == true, false
+  local function checkpoint()
+    if not journal then return end
+    dirty = true
+    journal.save(args, original, layer_id, app_id, applied)
+    recorded, dirty = true, false
+  end
+
+  local last_status
+  local function publish(state, reason)
+    if not args.status then return end
+    local message = state..': '..tostring(reason):gsub('%c', ' '):sub(1,300)
+    if message == last_status then return end
+    local tmp = args.status..'.tmp'
+    local file = assert(io.open(tmp, 'w'))
+    local written, err = file:write(message, '\n', os.date('%Y-%m-%d %H:%M:%S'),
+      ' | revision ', tostring(seen), ' | wrapper pid ', tostring(args.wrapper), '\n')
+    assert(file:close())
+    assert(written, err)
+    assert(os.rename(tmp, args.status))
+    last_status = message
+  end
+
+  local function snapshot()
+    local view = assert(rex.session.view{session_id=sid})
+    reads = reads + 1
+    assert(view.session_id == sid and view.revision >= seen, 'unexpected session or stale view')
+    seen = view.revision
+    local window
+    for _, w in ipairs(view.windows or {}) do
+      if w.window_id == wid then window = w end
+    end
+    if not window then return nil, 'target window gone', true end
+    if view.active_window_id ~= wid or window.tiled_zoomed_block_id or window.zoomed_block_id then
+      return nil, view.active_window_id ~= wid and 'inactive tab' or 'zoomed pane'
+    end
+    -- Rex keeps minimized floats in the window even when only tiles are visible.
+    -- Never index or resize their blocks. Visible floats still suspend writes.
+    local layer
+    for _, candidate in ipairs(window.layers or {}) do
+      if candidate.kind == 'tiled' and not layer then
+        layer = candidate
+      elseif candidate.kind ~= 'floating' or candidate.state ~= 'minimized' then
+        return nil, 'Hide floating layers before enabling Parfocal'
+      end
+    end
+    if not layer then return nil, 'Parfocal requires a tiled layer' end
+    local root = layer.layout
+    if original and layer.layer_id ~= layer_id then return nil, 'layer changed', true end
+    local index, why = geometry.index(root)
+    if not index then return nil, why end
+    if validate then validate(index) end
+    local focus = window.focused_block_id
+    if not index.by_id[focus] then return nil, 'focus outside layout' end
+    if original then
+      -- restore validates the complete ordered split topology, including IDs.
+      if not discover then assert(geometry.restore(root, original, focus)) end
+    end
+    local owner
+    for _, b in ipairs(layer.blocks) do
+      if b.creator_name ~= 'com.superlogical.terminal' then return nil, 'non-terminal block' end
+      if owner and b.owner and owner ~= b.owner then
+        return nil, 'mixed owners'
+      end
+      owner = owner or b.owner
+    end
+    return {root=root, focus=focus, layer=layer.layer_id, owner=owner, index=index}
+  end
+
+  local function check_clients(owner)
+    local result = assert(rex.session.list_clients{session_id=sid})
+    local app
+    for _, c in ipairs(result.clients or {}) do
+      local kind = c.info and c.info.kind
+      if kind ~= 'cli' then
+        if kind ~= 'app' or app then return false, 'shared session' end
+        app = assert(c.client_id)
+      end
+    end
+    if original and app and app ~= app_id then return false, 'client changed', true end
+    if (discover and not app) or (owner and owner ~= app) then
+      return false, 'waiting for local owner'
+    end
+    return app
+  end
+
+  local function target_share(col, owner)
+    local preferred, floor = policy.sizing(col.count, discover, share, minimum, dense)
+    if floor == 0 or col.count == 1 then return preferred end
+    if not owner then return nil, 'unsettled' end
+    local rows = {}
+    for _, id in ipairs(col.ids) do
+      local size, err = rex.call('com.superlogical.terminal.size',
+        {session_id=sid, block_id=id, args={}})
+      if not size then
+        -- A close may invalidate a leaf between the view and the size read.
+        -- Do not consume the newer revision: its event will rebuild the plan.
+        local view = assert(rex.session.view{session_id=sid})
+        if view.revision > seen then return nil, 'stale' end
+        error(tostring(err))
+      end
+      if size.owner ~= owner or not size.rows or size.rows <= 0 then return nil, 'unsettled' end
+      rows[id] = size.rows
+    end
+    local total = geometry.measure(col, rows)
+    -- Compact Mac headers can cost nearer three rows; still validate
+    -- every leaf against the same split tree before accepting the sample.
+    if not total and floor <= policy.dense_rows and col.count >= policy.dense_count then total = geometry.measure(col, rows, policy.compact_chrome) end
+    -- Rex clamps the two new leaves when splitting an already small pane.
+    if not total and discover and col.count >= policy.dense_count then
+      total = geometry.measure(col, rows, policy.chrome, policy.dense_tolerance) or
+        geometry.measure(col, rows, policy.compact_chrome, policy.dense_tolerance)
+    end
+    if not total then return nil, 'unsettled' end
+    return geometry.adaptive(preferred, total, col.count, floor), nil, total
+  end
+
+  local function restoration(state)
+    local plan = {}
+    for _, col in ipairs(state.index.columns) do
+      local ops = assert(geometry.restore(state.root, original, col.ids[1]))
+      for _, op in ipairs(ops) do
+        if applied[op.split_id] then plan[#plan+1] = op end
+      end
+    end
+    return plan
+  end
+
+  -- Rebase on a fresh snapshot after a compatible topology change. Carry
+  -- original ratios only for surviving vertical splits we still control.
+  local function mark_manual(index, id)
+    local col = index.column_of_split[id]
+    if col then manual[col.ids[1]] = true end
+  end
+
+  local function reconcile(state, released)
+    if not original then return end
+    local previous = assert(geometry.index(original))
+    local old = previous.splits
+    if geometry.restore(state.root, original, state.focus) then
+      -- Track repeated manual edits, even during a pause or before first focus.
+      for id, split in pairs(state.index.splits) do
+        if not applied[id] and old[id].ratio ~= split.ratio then
+          old[id].ratio = split.ratio
+          mark_manual(state.index, id)
+        end
+      end
+      return
+    end
+    local function copy(node)
+      local split = node.split
+      if not split then return {block_id=node.block_id}, 1 end
+      local id = split.split_id
+      local before, left = copy(split.before)
+      local after, right = copy(split.after)
+      -- Rex can rebalance a surviving divider on split (e.g. 4/5). Keep
+      -- the baseline, not ownership: only a subsequent write can reclaim it.
+      local balanced = math.abs(split.ratio - left/(left+right)) < 1e-9
+      local keep = (applied[id] or (released[id] and balanced)) and old[id]
+        and previous.column_of_split[id] and state.index.column_of_split[id]
+      return {split={split_id=id, direction=split.direction,
+        ratio=keep and old[id].ratio or split.ratio,
+        before=before, after=after}}, left+right
+    end
+    for key in pairs(selected) do
+      local before, after = previous.by_id[key], state.index.by_id[key]
+      if not before or not after or after.ids[1] ~= key or
+          not geometry.restore(after.root, before.root, key) then
+        selected[key], heights[key], manual[key] = nil, nil, nil
+      end
+    end
+    original = copy(state.root)
+  end
+
+  local function pause(reason, fatal)
+    if fatal or not discover then return 'fatal', reason end
+    suspended = true
+    publish('Paused', reason)
+    return 'suspended', reason
+  end
+
+  local function update(disable, reflow, recovering)
+    if dirty then checkpoint() end
+    local start, previous_revision = os.clock(), seen
+    local state, unavailable, fatal = snapshot()
+    -- A size callback can read a newer focus before its view notification.
+    -- Leave that revision for the normal focus handler.
+    if reflow and seen ~= previous_revision then seen = previous_revision; return 'stale' end
+    if not state then
+      if not discover and original and not fatal then return end
+      return pause(unavailable, fatal)
+    end
+    local app, why, changed = check_clients(state.owner)
+    if app == false then return pause(why, changed) end
+    suspended = false
+    if disable and not original then return end
+    if recovering and not geometry.restore(state.root, original, state.focus) then
+      return 'fatal', 'topology changed'
+    end
+    local released = {}
+    for id, ratio in pairs(applied) do
+      local split = state.index.splits[id]
+      if not state.index.column_of_split[id] or math.abs(split.ratio - ratio) > 1e-9 then
+        released[id] = true
+        applied[id] = nil
+        mark_manual(state.index, id)
+      end
+    end
+    local before = original
+    if discover and not recovering then reconcile(state, released) end
+    -- A manual release or topology rebase can be the last event before a crash.
+    if recorded and (next(released) or original ~= before) then checkpoint() end
+    if reflow and not selected[reflow] then return end
+    local target = reflow and selected[reflow] or state.focus
+    local col = state.index.by_id[target]
+    local key = col.ids[1]
+    if reflow then
+      if not selected[reflow] or key ~= reflow or manual[key] or not heights[key] then return end
+    elseif not disable and selected[key] == target then return end
+    if not original then
+      original, layer_id, app_id = state.root, state.layer, app
+    end
+    local plan, measured
+    if disable then
+      plan = restoration(state)
+    else
+      local wanted, reason, total = target_share(col, state.owner)
+      if not wanted then
+        -- Remember a too-short stack so the next larger frame can expand it.
+        if total and not reason then selected[key], heights[key] = target, total end
+        return reason
+      end
+      -- Rounding can shift the sum by a row or two after our own writes.
+      if reflow and (not total or math.abs(total - heights[key]) <= policy.reflow_delta) then return end
+      plan = assert(geometry.plan(col.root, target, wanted))
+      measured = total
+    end
+
+    -- Each write can race with focus, a drag or a topology change. Only
+    -- continue if the next snapshot matches the preceding write revision.
+    if #plan > 0 and not recorded then checkpoint() end
+    local expected = seen
+    for _, op in ipairs(plan) do
+      local current, reason, lost = snapshot()
+      if not current then return pause(reason, lost) end
+      if seen ~= expected then
+        if reflow then seen = expected end
+        return 'stale'
+      end
+      local client, problem, replaced = check_clients(current.owner)
+      if client == false then return pause(problem, replaced) end
+      assert(current.owner == state.owner and current.focus == state.focus)
+      assert(current.index.splits[op.split_id].ratio == op.previous, 'divider changed')
+      if not reflow then selected[key] = nil end
+      local result = assert(rex.session.resize_pane{session_id=sid, direction=op.direction,
+        before_block_id=op.before_block_id, after_block_id=op.after_block_id, ratio=op.ratio})
+      -- A stale/no-op reply cannot establish ownership of the requested ratio.
+      if result.revision ~= expected + 1 then return 'stale' end
+      if disable then applied[op.split_id] = nil else applied[op.split_id] = op.ratio end
+      writes = writes + 1
+      checkpoint()
+      log(string.format('%s %.8f revision=%s work_ms=%.3f', disable and 'restore' or 'resize',
+        op.ratio, result.revision, (os.clock()-start)*1000))
+      expected = result.revision
+      seen = expected
+    end
+    selected[key], heights[key], manual[key] = target, measured, nil
+  end
+
+  local function finish(code, reason, recover)
+    if stopped then return end
+    stopped = true
+    if recover and original and next(applied) then
+      local ok, result, detail = pcall(update, true, nil, true)
+      if ok and result == 'stale' then ok, result, detail = pcall(update, true, nil, true) end
+      if not ok or result then
+        reason = reason..'; restore skipped: '..tostring(detail or result)
+      end
+    end
+    if recorded and not next(applied) and not args.recover then
+      local removed, why = os.remove(args.journal)
+      if not removed then code, reason = 1, tostring(why) end
+    end
+    local saved, err = pcall(publish, 'Stopped', reason)
+    if not saved then log('status failed: '..tostring(err)) end
+    log(string.format('stop events=%d reads=%d writes=%d reason=%s', events, reads, writes, reason))
+    rex.stop(code)
+  end
+
+  -- Recovery is a one-shot operation. Do not register the normal handlers
+  -- or allow an unsafe/malformed journal to fall through into a fresh enable.
+  if args.recover then
+    rex.after(.001, function()
+      local ok, err = pcall(function()
+        local saved = journal.load(args)
+        original, layer_id, app_id = saved.original, saved.layer, saved.app
+        applied = saved.applied
+        local result, why = update(true, nil, true)
+        if result == 'stale' then result, why = update(true, nil, true) end
+        assert(not result, why or result)
+        assert(os.remove(args.journal))
+      end)
+      if ok then finish(0, 'recovered '..writes..' confirmed dividers; kept other ratios')
+      else finish(1, 'recovery blocked: '..tostring(err)) end
+    end)
+    return
+  end
+
+  -- Include event and timer code in the failure boundary, not just layout work.
+  local function guarded(fn)
+    return function(...)
+      if stopped then return end
+      local ok, err = pcall(fn, ...)
+      if not ok then finish(1, tostring(err), true) end
+    end
+  end
+  local function after(wait, fn) return rex.after(wait, guarded(fn)) end
+  local function on(name, fn) rex.on(name, guarded(fn)) end
+
+  local retries, retrying_reflow = 0, false
+  local function run(disable, reflow)
+    local ok, result, detail = pcall(update, disable, reflow)
+    if disable then
+      if ok and result == 'stale' then ok, result, detail = pcall(update, true) end
+      if not ok or result == 'fatal' or result == 'stale' then
+        return finish(1, tostring(detail or result), true)
+      end
+      return finish(0, detail and ('restore skipped: '..detail) or 'disabled')
+    end
+    if result == 'fatal' then return finish(1, detail, true) end
+    if not ok or result == 'stale' or result == 'unsettled' then
+      -- A newer view owns focus work. Don't consume it with a size retry.
+      if reflow and ok then
+        if result == 'unsettled' then publish('Paused', 'waiting for terminal sizes') end
+        return result
+      end
+      retries = retries + 1
+      if retries <= (result == 'unsettled' and policy.size_retries or policy.retries) then
+        local wait = result == 'unsettled' and math.min(policy.max_size_delay,
+          policy.size_delay * 2^(retries-1)) or policy.retry_delay
+        retrying_reflow = reflow ~= nil
+        pending = after(wait, function()
+          pending, retrying_reflow = nil, false
+          run(false, reflow)
+        end)
+        return 'retry'
+      end
+      retries = 0
+      if result == 'unsettled' then
+        publish('Paused', 'inconsistent terminal sizes')
+        log('skip inconsistent terminal sizes')
+        return result
+      end
+      return finish(1, ok and 'unstable layout' or tostring(result), true)
+    end
+    retries = 0
+    if not result then publish('Active', 'managing this tab') end
+    return result
+  end
+
+  -- Window resizes do not advance session.view.revision. Coalesce terminal
+  -- notifications separately so they cannot cancel or delay focus work.
+  local resize_timer
+  if discover then
+    on('terminal.size_changed', function(ctx)
+      if stopped or ctx.session_id ~= sid or not original then return end
+      if resize_timer then resize_timer:cancel() end
+      resize_timer = after(policy.reflow_delay, function()
+        resize_timer = nil
+        if stopped or pending then return end
+        local keys = {}
+        for key in pairs(selected) do keys[#keys+1] = key end
+        for _, key in ipairs(keys) do
+          if run(false, key) or stopped then return end
+        end
+      end)
+    end)
+  end
+
+  local queued = 0
+  on('session_view_changed', function(ctx, ev)
+    if stopped or ctx.session_id ~= sid then return end
+    events = events + 1
+    if ev.revision <= seen then return end
+    -- Wait for the last focus in a burst, not a succession of intermediate
+    -- layouts that may reach the terminal out of order.
+    if pending then
+      -- A retry for an old column must not swallow a newer focus event.
+      if not discover or (retries > 0 and not retrying_reflow) then return end
+      retries, retrying_reflow = 0, false
+      pending:cancel()
+      pending = nil
+    end
+    if delay == 0 then run(false); return end
+    queued = queued + 1
+    local quiet = discover and queued >= policy.burst_count and math.max(delay, policy.burst_delay) or delay
+    pending = after(quiet, function() pending = nil; queued = 0; run(false) end)
+  end)
+  if seconds then after(seconds, function() run(true) end) end
+  local function control()
+    if not args.control then return end
+    local file = io.open(args.control, 'r')
+    if file then file:close(); run(true); return true end
+  end
+  if args.control then
+    on('client_connected', function(ctx)
+      if ctx.session_id == sid and not control() and not pending then
+        -- Use the same bounded API retries and focus handling as a view event.
+        run(false)
+      end
+    end)
+    on('client_disconnected', function(ctx, event)
+      if ctx.session_id ~= sid or stopped then return end
+      if event.client_id == app_id then
+        finish(0, 'original app disconnected; restore unsafe')
+      elseif not control() and suspended and not pending then
+        pending = after(policy.disconnect_delay, function() pending = nil; run(false) end)
+      end
+    end)
+  end
+  -- Start inside the event loop so startup failures can use the same stop path.
+  after(0.001, function() if not control() then run(false) end end)
+end

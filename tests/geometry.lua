@@ -2,6 +2,14 @@
 local here = package.path:match('^([^?]*)%?%.lua;') or 'tests/'
 package.path = here .. '../lua/?.lua;lua/?.lua;' .. package.path
 local geometry = require('parfocal.geometry')
+local policy = require('parfocal.policy')
+for _, case in ipairs({
+  {true, 8, nil, .8, 8}, {true, 0, nil, .8, 0}, {true, 6, nil, .9, 3},
+  {false, 6, nil, .8, 6}, {true, 8, 2, .9, 2},
+}) do
+  local share, rows = policy.sizing(4, case[1], .8, case[2], case[3])
+  assert(share == case[4] and rows == case[5], 'four-pane sizing override')
+end
 local function leaf(id) return {block_id = id} end
 local function split(id, a, b, ratio, direction)
   return {split = {split_id = id, before = a, after = b,

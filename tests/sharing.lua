@@ -1,6 +1,6 @@
 -- Offline lifecycle simulation: no real session writes or app disconnects.
 package.path = 'lua/?.lua;' .. package.path
-local handlers, timers, writes = {}, {}, {}
+local writes = {}
 local app = {client_id='mac',info={kind='app'}}
 local clients = {app,{client_id='runner',info={kind='cli'}}}
 local focus, ratio, revision, stopped = 'a', .63, 1, nil
@@ -13,7 +13,7 @@ local function view()
     windows={{window_id='tab',focused_block_id=focus,layers={layer}}}}
 end
 local fake = {
-  args={sid='test',wid='tab',discover=true,control='/dev/null/not-a-file'},
+  args={sid='test',wid='tab',discover=true,minimum_rows=0,control='/dev/null/not-a-file'},
   session={view=view,list_clients=function() return {clients=clients} end,
     resize_pane=function(op)
       assert(#clients == 2 and not stopped)
@@ -21,17 +21,11 @@ local fake = {
       writes[#writes+1] = ratio
       return {revision=revision}
     end},
-  on=function(key,fn) handlers[key]=fn end,
-  after=function(_,fn) timers[#timers+1]=fn; return {} end,
   stop=function(code) stopped=code end,
 }
-local function start()
-  local controller = assert(loadfile('lua/accordion.lua'))
-  setfenv(controller,setmetatable({rex=fake},{__index=_G}))()
-end
+local start, emit, drain = require('fake-rex')(fake)
 start()
-local function drain() while #timers>0 do table.remove(timers,1)() end end
-local function event(key,ev) handlers[key]({session_id='test'},ev); drain() end
+local function event(key,ev) emit(key,ev); drain() end
 drain()
 assert(#writes==1 and ratio==.8)
 clients[3]={client_id='guest',info={kind='app'}}

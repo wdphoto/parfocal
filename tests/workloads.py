@@ -102,7 +102,7 @@ def bench(sid, work, app, rate, matrix, client, label, minimum):
         restored = window()['layers'][0]['layout']
         assert restored==tree, (tree,restored)
     for share,delay,*motion in matrix:
-        script_path = 'tests/easing.lua' if motion else 'lua/accordion.lua'
+        script_path = 'tests/easing.lua' if motion else 'tests/fixture.lua'
         settle = .37 if motion else .14
         start_count = len(signals())
         before = window()['layers'][0]['layout']['split']['ratio']

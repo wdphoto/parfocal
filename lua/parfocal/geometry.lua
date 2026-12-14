@@ -1,4 +1,5 @@
 -- Pure Lua. Input is a tiled layer's layout, not a window or a session.
+local policy = require('parfocal.policy')
 local M = {}
 local EPSILON = 1e-9
 
@@ -61,7 +62,7 @@ end
 -- Size reports can lag the server tree. Reject mixed generations before
 -- deriving a new target. Four rows of chrome and two rows of tolerance
 -- are empirical estimates for the local Mac client, not Rex guarantees.
-local chrome = 4
+local chrome = policy.chrome
 function M.measure(col, rows, overhead, tolerance)
   local padding = overhead or chrome
   local total = 0
@@ -71,7 +72,7 @@ function M.measure(col, rows, overhead, tolerance)
   end
   local function fits(node, height)
     local s = node.split
-    if not s then return math.abs(rows[node.block_id] + padding - height) <= (tolerance or 2) end
+    if not s then return math.abs(rows[node.block_id] + padding - height) <= (tolerance or policy.tolerance) end
     return fits(s.before, height*s.ratio) and fits(s.after, height*(1-s.ratio))
   end
   if fits(col.root, total + padding*col.count) then return total end
@@ -101,7 +102,7 @@ local function change(out, s, before, after, ratio)
 end
 
 function M.plan(root, focus, share)
-  if share == nil then share = 0.8 end
+  if share == nil then share = policy.share end
   if not fraction(share) then return nil, 'invalid share' end
   local col, err = inspect(root, focus)
   if not col then return nil, err end
