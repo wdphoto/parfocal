@@ -1,6 +1,8 @@
 # Parfocal
 
-Parfocal gives the focused terminal more room in [Rex](https://www.superlogical.com/rex). For now, it works in local macOS sessions. Each column remembers its preferred split ratio. Panes expand vertically only.
+**Parfocal is experimental.**
+
+Parfocal expands the focused terminal in each vertical stack in [Rex](https://www.superlogical.com/rex). It works with one Rex app connected to a local macOS session.
 
 ```text
        Focus: editor                 Focus: tests
@@ -15,9 +17,7 @@ Parfocal gives the focused terminal more room in [Rex](https://www.superlogical.
 └──────────────────────────┘   └──────────────────────────┘
 ```
 
-<!-- Add the 22-second 720p demo link once the video is hosted. -->
-
-**Parfocal is experimental.**
+Switch from **Editor** to **Tests** and only the left divider moves. Each column remembers its own preferred height.
 
 ## Get started
 

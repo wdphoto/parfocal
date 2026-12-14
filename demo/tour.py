@@ -39,7 +39,7 @@ def tour(tmp,label):
         flags=['-b',anchor,'--split='+direction,'--ratio',str(pct)] if anchor else []
         cmd=[sys.executable,'-B',str(Path('demo/pane.py').resolve()),str(len(ids))]
         if quiet:
-            flags+=['--cwd',str(tmp/'work'),'--label','Kaiju' if side else 'Pi' if not ids else 'Shell']
+            flags+=['--cwd',str(tmp/'work'),'--label','Dashboard' if side else 'Pi' if not ids else 'Shell']
             cmd=['/usr/bin/env','ZDOTDIR='+str(tmp/'work'),'PROMPT=%F{cyan}❯%f ','HISTFILE=/dev/null','/bin/zsh','-dfi']
             if empty:
                 flags[-1]='Shell'
@@ -47,7 +47,7 @@ def tour(tmp,label):
                 cmd.insert(1,'HOME='+str(tmp/'work'))
             if not ids and not empty:
                 cmd=['/usr/bin/env','-i','PATH='+os.environ['PATH'],'TERM=xterm-256color','LANG=en_US.UTF-8','HOME='+str(tmp),'OPENAI_API_KEY=offline-placeholder','PI_CODING_AGENT_DIR='+str(tmp/'agent'),shutil.which('pi'),'--provider','openai','--model','gpt-4o','--offline','--no-session','--no-tools','--no-extensions','--no-mcp','--no-skills','--no-context-files','--no-prompt-templates','--no-themes']
-            if side: cmd=[sys.executable,'-B',str(Path.home()/'Code/kaiju/rex/preview.py'),'--sample']
+            if side: cmd=[sys.executable,'-B',str(Path('demo/pane.py').resolve()),'1']
         x=rex('run','-s',sid,'--shell=none',*flags,'--',*cmd)
         ids.append(x); return x
     def verify():

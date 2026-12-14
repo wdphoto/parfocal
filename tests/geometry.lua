@@ -151,7 +151,7 @@ close(geometry.adaptive(.8,32,3,6),.5)
 local reset = apply(second,assert(geometry.restore(second,columns,'a')))
 same(reset.split.before,left); same(reset.split.after,second.split.after)
 
--- Kaiju: two columns above a full-width bottom pane. Resizing one stack
+-- Two columns above a full-width bottom pane. Resizing one stack
 -- must not change the other stack, bar height, or left/right divider.
 local banded = split('band',columns,leaf('bar'),.825)
 local band_index = assert(geometry.index(banded))

@@ -78,7 +78,7 @@ looked unresponsive on the right; the cause was not isolated. The new sequence
 shows successful focus changes, not a production controller fix.
 
 Other experiments: `--empty` is a shorter two-shot edit; `--quiet` adds offline
-Pi and a local Kaiju sample checkout and **may expose paths**. The no-flag
+Pi and a synthetic dashboard and **may expose paths**. The no-flag
 tour uses synthetic dashboards. `demo/film.py CLIENT 720p` is an experimental
 separate-window capture, not the same-window workflow.
 

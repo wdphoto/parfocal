@@ -75,7 +75,7 @@ listener via `client_connected`. There is no idle polling. Normal exit removes
 the lock. Errors may leave a sibling `.log` file with CLI diagnostics.
 
 The controller discovers all tiled terminal columns, including columns above
-[a single full-width bottom terminal](resize-presets.md#kaiju-style-layout).
+[a single full-width bottom terminal](resize-presets.md#full-width-bottom-pane).
 The width and bottom-bar dividers stay under user control. It prefers 80% with a
 six-row neighbor target for two or three panes. Four or more use a 90%
 default and a three-row target. See [row calibration](row-measurement.md).

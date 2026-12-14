@@ -1,6 +1,8 @@
 # Local project handoff and runtime state
 /start.md
 /AGENTS.md
+/.kaiju/
+/.tank/
 /.parfocal/
 .env
 .env.*

@@ -38,7 +38,7 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ### Added
 
-- Kaiju-style layouts with a full-width bottom terminal under independent
+- Layouts with a full-width bottom terminal under independent
   accordion columns. Parfocal leaves the bar height and column widths under
   user control while the native window resizes.
 - [Optional Mac presets](docs/resize-presets.md) for 1280×720 and 1920×1080

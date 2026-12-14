@@ -82,7 +82,7 @@ python3 -B tests/workloads.py "$CLIENT" pi 10 soak
 
 - A fake CLI retained the lock after wrapper death. Killing a real disposable
   controller group originally left the expanded ratio as a fresh baseline.
-  With the #24 journal, the recovery toggle restored the pre-enable ratio.
+  With the recovery journal, the recovery toggle restored the pre-enable ratio.
   Manual edits, released ownership, invalid records, mismatched identities,
   changed topology, stale Keep tokens and explicit Keep were checked separately.
 - The actual palette, using a temporary config and the selected **Parfocal:
@@ -99,7 +99,7 @@ python3 -B tests/workloads.py "$CLIENT" pi 10 soak
 - Closing the disposable owner window stopped its listener with status 0.
   Simulated two-app pause/resume passed; live startup was observed refusing
   an unsafe client/owner state.
-- Kaiju #9 records a live two-app run: all 12 shared samples held steady,
+- In a live two-app run, all 12 shared samples held steady,
   focus applied on resume and the original 0.50 ratio returned. The background
   Mac copy also attached to an existing session, and the harness could not
   locate the fixture window for cleanup. The disposable session was removed

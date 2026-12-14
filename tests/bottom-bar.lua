@@ -1,4 +1,4 @@
--- Simulate the Kaiju tab and native size events; no real window interaction.
+-- Simulate a tab with a full-width bottom pane and native size events; no real window interaction.
 package.path = 'lua/?.lua;' .. package.path
 
 local revision, focus, frame = 1, 'top', 86
