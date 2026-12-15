@@ -7,6 +7,11 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+### Fixed
+
+- Give the Status picker its required title so it can show pending recovery
+  and offer **Keep current layout**.
+
 ## [0.0.6] - 2026-12-14
 
 ### Added
