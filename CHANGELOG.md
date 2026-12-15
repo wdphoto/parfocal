@@ -22,6 +22,8 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ### Fixed
 
+- The [protected config block](docs/install.md) reports Parfocal import errors
+  without aborting unrelated imports. Existing installs need the new block.
 - Pause on unsupported layouts and non-terminal panes instead of exiting
   with a pane expanded. Resume when the tab is safe to manage.
 - Retry transient client lookups and preserve manual divider edits during recovery.

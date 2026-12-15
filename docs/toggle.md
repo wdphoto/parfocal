@@ -7,14 +7,8 @@ start automatically. See [manual setup](install.md) for the full procedure.
 
 Place a copy or symlink of this repository's **lua/** directory beside Rex's
 `init.lua` under the name `parfocal`. The default Mac location is
-`~/.config/rex/` unless overridden. Register the actions with:
-
-```lua
-require('parfocal.action')(
-  '/absolute/path/to/rex/config/parfocal',
-  '/absolute/path/to/rex'
-)
-```
+`~/.config/rex/` unless overridden. Use the [protected registration block](install.md#install-or-repair)
+in the config itself so a missing module cannot abort unrelated Lua imports.
 
 The second path is the CLI from `command -v rex`, not the Mac app executable.
 Use absolute paths without `~`. Validate a staged config with

@@ -1,5 +1,26 @@
 # Rex compatibility — 2026-12-14
 
+**Resolved — protected registration, 2026-12-14.** Reproduced the legacy
+`dofile` failure in isolation (missing `parfocal.platform.macos`, zero actions).
+The [documented sibling module mechanism](https://www.superlogical.com/rex/docs/customize/config#splitting-configuration)
+plus a config-local `pcall` passed private server cold starts on CLI/server
+1.0.1: 11 actions healthy; all nine unrelated actions plus a diagnostic with
+the link absent. Live config check and reload: 11 actions, seven unchanged
+bindings. No live restart, OS reboot or future Rex build tested. Verify
+names after reload, not just the [validation exit code](https://www.superlogical.com/rex/docs/customize/config#validation).
+
+Earlier loading recheck: running Mac 2275, bundled and PATH CLI 1.0.1
+(`fd6318a2`), connected server 1.0.1/API 31. Installed skill checked.
+**No Parfocal entry in the server `rex actions` list** this time; cause
+unverified. Live `server.config_reload` exists; not invoked. The
+[reload contract](https://www.superlogical.com/rex/docs/reference/api#serverconfig_reload)
+covers `require`, already used by the [install guide](install.md).
+[Config hash report](https://discord.com/channels/1546797889009881158/1581156354687500439)
+is active, Linux, about `dofile`/`loadfile`, not proof of this Mac failure.
+Via gh: [stage 49b6d0c](https://github.com/wdphoto/parfocal/commit/49b6d0c1508c3d1849a456e8d15bbed83599210a),
+community pins below unchanged. MCP latest Mac 2338 (`696d1a33`) and
+Server & CLI preview.3 (`b74a3a36`) unchanged.
+
 #37 recheck: running Mac build 2275, bundled and PATH CLI 1.0.1
 (`fd6318a2`), connected server 1.0.1/API 31. Installed skill and live
 actions checked: Toggle only; no reload. No conditional resize in
