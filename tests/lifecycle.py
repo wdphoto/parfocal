@@ -46,19 +46,30 @@ def exercise(sid, work, label):
 
     original = frame()
     cx,cy,w,h = original[4:]
-    assert w>=1920 and h>=1080
+    # Prefer the original 720p/1080p sweep, but exercise the same lifecycle
+    # on a smaller display when there is still meaningful room for reflow.
+    unit = min(120, w//16, h//9)
+    assert unit >= 90, f'Need room for two distinct test frames; usable area is {w}×{h}'
+    small_frame = (1280,720)
+    large_frame = (16*unit,9*unit)
+
+    # Use the same origin for both frames so the larger size fits before the
+    # AX helper applies its position (it sets size first).
+    x, y = cx-large_frame[0]//2, cy-large_frame[1]//2
+
     def stage(width,height):
-        target = [cx-width//2,cy-height//2,width,height]
+        target = [x,y,width,height]
         frame(*target)
         time.sleep(.85)
-        assert frame()[:4]==target
+        actual = frame()[:4]
+        assert actual==target, (target,actual)
 
     wid = view()['active_window_id']
     lock = Path.home()/'Library/Caches/parfocal'/(sid+'-'+wid)
     log = lock.with_suffix('.log')
     assert not lock.exists()
     try:
-        stage(1280,720)
+        stage(*small_frame)
         a = view()['windows'][0]['focused_block_id']
         c = split(a,'right')
         b = split(a)
@@ -70,21 +81,31 @@ def exercise(sid, work, label):
         wait(lambda: ratios()[0]>.6)
         time.sleep(.5)
         small = ratios()
-        stage(1920,1080)
+        stage(*large_frame)
         large = ratios()
-        stage(1280,720)
+        stage(*small_frame)
         back = ratios()
-        print('720 → 1080 → 720',small,large,back,flush=True)
+        print(f'{small_frame} → {large_frame} → {small_frame}',small,large,back,flush=True)
         assert large[0]>small[0]+.02 and large[1]<small[1]-.02
         assert all(abs(x-y)<.02 for x,y in zip(small,back))
         assert view()['windows'][0]['focused_block_id']==a
         api('resize_pane',direction='vertical',before_block_id=a,after_block_id=b,ratio=.57)
         time.sleep(.5)
-        stage(1920,1080)
-        assert ratios()[0]==.57 and ratios()[1]<.22
+        before_right = ratios()[1]
+
+        def right_reflowed():
+            right = ratios()[1]
+            if right >= before_right-.01:
+                return False
+            if large_frame == (1920,1080):
+                return right < .22
+            return abs(right-large[1]) < .02
+
+        stage(*large_frame)
+        assert ratios()[0]==.57 and right_reflowed()
         api('focus_block',block_id=b)
         wait(lambda: abs(ratios()[0]-.43)<1e-6)
-        assert ratios()[1]<.22
+        assert right_reflowed()
         for zoom in (True,False):
             api('zoom_block',block_id=b,zoom=zoom)
             time.sleep(.4)

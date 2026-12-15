@@ -119,6 +119,18 @@ for _, bad in ipairs({'a','b'}) do
   frame=86; emit('terminal.size_changed'); focus='a2'; changed(); drain()
   close(ratios.a,.2); close(ratios.b,.8)
   assert(not stopped)
+
+  -- A resize arrives during focus retries that will never settle. The
+  -- other column must reflow without waiting for another notification.
+  focus='a'; changed(); drain()
+  close(ratios.a,.8); close(ratios.b,.8)
+  frame, missing, focus = 50, bad, bad..'2'
+  changed(); emit('terminal.size_changed'); drain()
+  close(ratios[bad],.8); close(ratios[bad=='a' and 'b' or 'a'],.78)
+  assert(not stopped and status()=='Paused: inconsistent terminal sizes')
+  missing=nil; changed(); drain()
+  close(ratios[bad],.22)
+  assert(status()=='Active: managing this tab')
   assert(os.remove(fake.args.status))
 end
-print('PASS: independent column sizes and deferred frame reflow')
+print('PASS: independent reflow during successful focus and exhausted size retries')

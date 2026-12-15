@@ -73,6 +73,30 @@ restored and verified Snappy. Keep instant API changes, not extra Lua writes.
 
 ## Recovery and daily use
 
+### Hardened Mac sign-off — 2026-12-15 UTC
+
+Reran staged Toggle, process-crash recovery, lifecycle and independent-column
+checks in separate disposable windows on Mac build 2275/API 31. Toggle passed
+exact restoration and discovery of a new split; recovery preserved manual edits
+and rejected stale Keep tokens. The six-pane run passed burst handling,
+column isolation and selective restoration. Lifecycle passed reflow, a manual
+ratio override, refocus, zoom, a tab round trip, idle and restoration at
+1280×720 → 1504×846 → 1280×720. The larger frame fit the available display;
+this was not a new 1080p or resize-preset test.
+
+An independent code review found a missed overlap: a deferred resize could
+be lost when focus size retries ran out. The new bottom-bar regression failed
+before the fix and passed afterward with either column unsettled. The live
+sweep was repeated after the fix. The original 1080p lifecycle ratio bound
+still applies on displays that fit that frame.
+
+The geometry, bottom-bar and sharing simulations, shell syntax, locks and
+clean-clone install checks also passed. Cleanup passed separately after every
+live fixture: all four original session IDs remained. The first lifecycle
+attempts hit macOS's frame clamp when growing at the old origin; their
+fixtures also cleaned up. No config reload, daily-driver test or independent
+second-client test was performed.
+
 ### Installed Status picker — 2026-12-15 UTC
 
 On Mac build 2275, server 1.0.1/API 31, a two-pane disposable session went

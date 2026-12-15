@@ -11,6 +11,8 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 - Give the Status picker its required title so it can show pending recovery
   and offer **Keep current layout**.
+- Reflow healthy columns after the focused stack runs out of size retries,
+  without waiting for another window resize.
 
 ### Removed
 

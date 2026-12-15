@@ -407,6 +407,9 @@ return function(rex, validate)
       if result == 'unsettled' then
         publish('Paused', 'inconsistent terminal sizes')
         log('skip inconsistent terminal sizes')
+        -- The failed focus work doesn't own a queued frame notification.
+        -- Reflow visited stacks with a fresh view, keeping the focus pause.
+        if reflow_due then reflow_columns(true) end
         return result
       end
       return finish(1, ok and 'unstable layout' or tostring(result), true)
@@ -421,7 +424,7 @@ return function(rex, validate)
   -- Window resizes do not advance session.view.revision. Coalesce terminal
   -- notifications separately so they cannot cancel or delay focus work.
   local resize_timer
-  reflow_columns = function()
+  reflow_columns = function(focus_unsettled)
     reflow_due = false
     local keys, unsettled = {}, false
     for key in pairs(selected) do keys[#keys+1] = key end
@@ -431,6 +434,7 @@ return function(rex, validate)
       if result == 'unsettled' then unsettled = true
       elseif result then return result end
     end
+    if focus_unsettled then return end
     if unsettled then publish('Paused', 'waiting for terminal sizes')
     elseif #keys > 0 then publish('Active', 'managing this tab') end
   end
