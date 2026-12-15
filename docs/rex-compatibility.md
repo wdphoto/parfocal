@@ -1,4 +1,17 @@
-# Rex compatibility — 2026-12-14
+# Rex compatibility — 2026-12-15
+
+**Distribution preflight, 2026-12-15.** Running Mac build 2275;
+bundled and PATH CLI 1.0.1 (`fd6318a2`); connected server 1.0.1/API 31.
+Checked the installed skill and live actions: Toggle and Status are both
+registered. No conditional resize in `session.resize_pane`. Official
+[sibling module documentation](https://www.superlogical.com/rex/docs/customize/config#splitting-configuration)
+still matches the install guide. Via `gh`: [main and stage at
+`a78ad1f`](https://github.com/wdphoto/parfocal/commit/a78ad1f44aa932510c153f80c2eefba10e5eeb6e);
+community pins below rechecked. Superlogical MCP latest Mac build 2338
+(`696d1a33`) and Server & CLI preview.3 (`b74a3a36`) unchanged; the
+[accordion request](https://discord.com/channels/1546797889009881158/1572745972956790894)
+is still active. No live layout, config, or server changes. Independent
+second-client behavior was not retested.
 
 **Resolved — protected registration, 2026-12-14.** Reproduced the legacy
 `dofile` failure in isolation (missing `parfocal.platform.macos`, zero actions).

@@ -1,46 +1,6 @@
 # Parfocal
 
-> **Experimental — pre-0.1.0.** Parfocal is under active development. You're welcome to try it, but expect breaking changes.
-
-Parfocal expands the focused terminal in each vertical stack in [Rex](https://www.superlogical.com/rex). It works with one Rex app connected to a local macOS session.
-
-Switch focus from **Editor** to **Tests**. Only the divider between them moves.
-
-```text
-      Editor focused                    Tests focused
-┌───────────────┬────────┐        ┌───────────────┬────────┐
-│ > Editor  80% │ Server │        │   Editor  20% │ Server │
-│               │        │        ├───────────────┤        │
-│               │        │   →    │ > Tests   80% │        │
-│               │        │        │               │        │
-├───────────────┤        │        │               │        │
-│   Tests   20% │        │        │               │        │
-├───────────────┴────────┤        ├───────────────┴────────┤
-│ Logs                   │        │ Logs                   │
-└────────────────────────┘        └────────────────────────┘
-```
-
-## Stack layouts
-
-Combine different stacks side by side. Each column remembers its own expanded pane (`>`) and preferred height.
-
-```text
-      2-up              3-up              4-up
-┌───────────────┬─────────────────┬─────────────────┐
-│   Shell       │   Editor        │ > Server        │
-├───────────────┼─────────────────┤                 │
-│ > Editor      │ > Tests         │                 │
-│               │                 │                 │
-│               │                 ├─────────────────┤
-│               │                 │   Worker        │
-│               │                 ├─────────────────┤
-│               │                 │   Cache         │
-│               ├─────────────────┼─────────────────┤
-│               │   Logs          │   Queue         │
-└───────────────┴─────────────────┴─────────────────┘
-```
-
-By default, the expanded pane gets up to 80% of a two- or three-pane stack, or 90% with four or more panes. Smaller windows leave more room for the other panes.
+A terminal focus accordion thing for Rex
 
 ## Get started
 
