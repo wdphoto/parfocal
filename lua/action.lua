@@ -39,7 +39,7 @@ return function(root, cli, options)
         items[2] = {id='keep', title='Keep current layout',
           subtitle='Discard the recovery record without moving any dividers'}
       end
-      if rex.ui.pick{items=items} == 'keep' then
+      if rex.ui.pick{title='Parfocal: Status', items=items} == 'keep' then
         local current = target(ctx)
         assert(tab.session == current.session and tab.window == current.window, 'tab changed')
         runtime.keep(tab, token)
