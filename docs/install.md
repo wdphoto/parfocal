@@ -74,12 +74,36 @@ end
 -- END Parfocal
 ```
 
-A legacy `module parfocal.platform.macos not found` means the nested import
-could not resolve. Link **lua/**, not the repository root. Rex supports
-[sibling modules](https://www.superlogical.com/rex/docs/customize/config#splitting-configuration).
-The guard catches ordinary Lua import and registration errors, not invalid
-syntax in `init.lua` itself, Rex validation errors or process failures. It
-cannot undo actions already registered before a later error.
+## Repair a legacy install
+
+If the server reports `module 'parfocal.platform.macos' not found` or the
+Parfocal actions disappear after an update, check the actual server config
+path from step 1. A healthy guarded install with both actions needs no change.
+Otherwise back up that config and record the old link target before proceeding.
+
+The expected layout is `CONFIG_DIR/parfocal` → `PINNED_CHECKOUT/lua`, with
+`platform/macos.lua` inside that link. Don't replace an unfamiliar link or
+point it at the repository root. In a private draft, replace only the old
+Parfocal `dofile(...)` or bare `require(...)` registration with the guarded
+block above. Leave the rest of the config and all bindings intact. Have the
+operator verify the draft and its action names before any approved apply.
+If it fails, leave the live config alone. To undo an applied repair, use the
+backup and the recorded link target as described under [Rollback](#update-or-uninstall);
+don't reload a known-broken legacy block.
+
+Rex supports [sibling modules](https://www.superlogical.com/rex/docs/customize/config#splitting-configuration).
+An unguarded import can prevent later, unrelated actions from registering.
+The guard catches ordinary Lua import and setup errors and registers a
+visible diagnostic. It can't undo an action registered before a later error,
+or catch invalid syntax in `init.lua` itself, Rex validation errors or
+process failures. Treat any `parfocal_load_error` as a failed installation,
+even if some Parfocal names are present.
+
+The repair was exercised on CLI/server 1.0.1 in a temporary config with a
+nonstandard filename and a separate pinned checkout. The legacy loader failed;
+the guarded draft kept the unrelated action and binding and exposed both
+Parfocal actions. Backup restoration and a safe removal-only rollback both
+passed. The live config was not changed or reloaded.
 
 ## Verify before and after applying
 
