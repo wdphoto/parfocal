@@ -24,6 +24,16 @@ return function(rex, validate)
   local original, layer_id, app_id
   local selected, applied, heights, manual = {}, {}, {}, {}
   local preferences = {}
+  -- nil means whole-tab mode. An empty set must never mean "all".
+  local columns = args.column and not args.recover and {} or nil
+  local request = columns and args.column
+  local retiring -- keep a partial restore separate from normal focus retries
+  local function active()
+    if not columns then return 'managing this tab' end
+    local n = 0
+    for _ in pairs(columns) do n = n+1 end
+    return 'managing '..n..' selected column'..(n == 1 and '' or 's')
+  end
   local seen, pending, stopped = -1, nil, false
   local suspended = false
   local reads, writes, events = 0, 0, 0
@@ -156,9 +166,9 @@ return function(rex, validate)
     return geometry.adaptive(preferred, total, col.count, floor, chrome), nil, total
   end
 
-  local function restoration(state)
+  local function restoration(state, only)
     local plan = {}
-    for _, col in ipairs(state.index.columns) do
+    for _, col in ipairs(only and {only} or state.index.columns) do
       local ops = assert(geometry.restore(state.root, original, col.ids[1]))
       for _, op in ipairs(ops) do
         if applied[op.split_id] then plan[#plan+1] = op end
@@ -199,6 +209,21 @@ return function(rex, validate)
       end
       return
     end
+    -- A key alone cannot authorize a replacement stack. Drop its claims
+    -- before rebasing, even if Rex reused some vertical divider IDs.
+    if columns then
+      for key in pairs(columns) do
+        local before, after = previous.by_id[key], state.index.by_id[key]
+        if not after or after.ids[1] ~= key or
+            not geometry.restore(after.root, before.root, key) then
+          columns[key] = nil
+          if retiring == key then retiring = nil end
+          for id, col in pairs(previous.column_of_split) do
+            if col == before then applied[id], released[id] = nil, nil end
+          end
+        end
+      end
+    end
     local function copy(node)
       local split = node.split
       if not split then return {block_id=node.block_id}, 1 end
@@ -236,6 +261,8 @@ return function(rex, validate)
   end
 
   local function update(disable, reflow, recovering)
+    local toggle = not disable and not reflow and request
+    if toggle then request = nil end
     if dirty then checkpoint() end
     local start, previous_revision = os.clock(), seen
     local state, unavailable, fatal = snapshot()
@@ -266,19 +293,33 @@ return function(rex, validate)
     if discover and not recovering then reconcile(state, released) end
     -- A manual release or topology rebase can be the last event before a crash.
     if recorded and (next(released) or original ~= before) then checkpoint() end
-    if reflow and not selected[reflow] then return end
-    local target = reflow and selected[reflow] or state.focus
+    if toggle and retiring then return 'rejected', 'column restore in progress' end
+    if toggle then
+      local revision, block = toggle:match('^(%d+):(.+)$')
+      local focused = state.index.by_id[state.focus]
+      if tonumber(revision) ~= seen or block ~= state.focus then
+        return 'rejected', 'focus or layout changed; retry column toggle'
+      end
+      if focused.count < 2 then return 'rejected', 'focus a vertical stack' end
+      local key = focused.ids[1]
+      if columns[key] then retiring = key else columns[key] = true end
+    end
+    if columns and not next(columns) then return 'empty', 'selected stack changed' end
+    if reflow and (retiring or not selected[reflow]) then return end
+    local removing = not disable and retiring and state.index.by_id[retiring]
+    local target = removing and retiring or (reflow and selected[reflow] or state.focus)
     local col = state.index.by_id[target]
     local key = col.ids[1]
+    if columns and not disable and not columns[key] then return end
     if reflow then
       if not selected[reflow] or key ~= reflow or manual[key] or not heights[key] then return end
-    elseif not disable and selected[key] == target then return end
+    elseif not disable and not removing and selected[key] == target then return end
     if not original then
       original, layer_id, app_id = state.root, state.layer, app
     end
     local plan, measured
-    if disable then
-      plan = restoration(state)
+    if disable or removing then
+      plan = restoration(state, removing)
     else
       local wanted, reason, total = target_share(col, state.owner)
       if not wanted then
@@ -312,13 +353,26 @@ return function(rex, validate)
         before_block_id=op.before_block_id, after_block_id=op.after_block_id, ratio=op.ratio})
       -- A stale/no-op reply cannot establish ownership of the requested ratio.
       if result.revision ~= expected + 1 then return 'stale' end
-      if disable then applied[op.split_id] = nil else applied[op.split_id] = op.ratio end
+      if disable or removing then applied[op.split_id] = nil else applied[op.split_id] = op.ratio end
       writes = writes + 1
       checkpoint()
-      log(string.format('%s %.8f revision=%s work_ms=%.3f', disable and 'restore' or 'resize',
+      log(string.format('%s %.8f revision=%s work_ms=%.3f', (disable or removing) and 'restore' or 'resize',
         op.ratio, result.revision, (os.clock()-start)*1000))
       expected = result.revision
       seen = expected
+    end
+    if removing then
+      -- Also release already-satisfied claims (no restore op required).
+      for id, column in pairs(state.index.column_of_split) do
+        if column == removing then applied[id] = nil end
+      end
+      selected[key], heights[key], manual[key], preferences[key] = nil, nil, nil, nil
+      columns[key], retiring = nil, nil
+      if recorded then checkpoint() end
+      if not next(columns) then return 'empty', 'last column disabled' end
+      -- A restore retry may have consumed another selected stack's focus.
+      if state.index.by_id[state.focus] ~= removing then return 'refocus' end
+      return
     end
     selected[key], heights[key], manual[key] = target, measured, nil
   end
@@ -385,6 +439,18 @@ return function(rex, validate)
       return finish(0, detail and ('restore skipped: '..detail) or 'disabled')
     end
     if result == 'fatal' then return finish(1, detail, true) end
+    if result == 'empty' then return finish(0, detail) end
+    if columns and not next(columns) and not request then
+      return finish(1, detail or tostring(result))
+    end
+    if result == 'refocus' then return run(false) end
+    if result == 'rejected' then
+      -- The rejected request may have read a newer focus ahead of its event.
+      -- Re-evaluate that focus, never the stale toggle.
+      local outcome = run(false)
+      if not outcome and not stopped then publish('Active', active()..'; '..detail) end
+      return outcome
+    end
     if not ok or result == 'stale' or result == 'unsettled' then
       -- A newer view owns focus work. Don't consume it with a size retry.
       if reflow and ok then
@@ -417,7 +483,7 @@ return function(rex, validate)
     retries = 0
     if reflow_due and not result then return reflow_columns() end
     if result then reflow_due = false end
-    if not result and not in_batch then publish('Active', 'managing this tab') end
+    if not result and not in_batch then publish('Active', active()) end
     return result
   end
 
@@ -436,7 +502,7 @@ return function(rex, validate)
     end
     if focus_unsettled then return end
     if unsettled then publish('Paused', 'waiting for terminal sizes')
-    elseif #keys > 0 then publish('Active', 'managing this tab') end
+    elseif #keys > 0 then publish('Active', active()) end
   end
   if discover then
     on('terminal.size_changed', function(ctx)
@@ -475,6 +541,22 @@ return function(rex, validate)
     if not args.control then return end
     local file = io.open(args.control, 'r')
     if file then file:close(); run(true); return true end
+    if columns and not request then
+      local path = args.control..'.column'
+      -- Claim before reading: a timed-out sender may withdraw its request
+      -- and a later invocation can publish another under the same name.
+      local claimed = path..'.claimed'
+      if os.rename(path, claimed) then
+        local queued = assert(io.open(claimed, 'r'))
+        request = assert(queued:read())
+        queued:close()
+        assert(os.remove(claimed))
+        if pending then pending:cancel(); pending = nil end
+        retries, retrying_reflow = 0, false
+        run(false)
+        return true
+      end
+    end
   end
   if args.control then
     on('client_connected', function(ctx)

@@ -78,7 +78,7 @@ end
 
 If the server reports `module 'parfocal.platform.macos' not found` or the
 Parfocal actions disappear after an update, check the actual server config
-path from step 1. A healthy guarded install with both actions needs no change.
+path from step 1. A healthy guarded install with all three actions needs no change.
 Otherwise back up that config and record the old link target before proceeding.
 
 The expected layout is `CONFIG_DIR/parfocal` → `PINNED_CHECKOUT/lua`, with
@@ -111,13 +111,13 @@ passed. The live config was not changed or reloaded.
   modules (including the link), or as a uniquely named draft beside the
   original. Run `rex --autostart=false config check PATH_TO_DRAFT`.
   Require success, **no `Parfocal load failed` message**, unchanged bindings
-  and two Parfocal actions above the unrelated baseline. A caught failure
+  and three Parfocal actions above the unrelated baseline. A caught failure
   deliberately passes Lua validation and registers a diagnostic instead.
 - Review the diff against the backup. Only apply if the original still matches
   the backup. Run the same check on the actual path. With approval run
   `rex --autostart=false config reload` (account-wide), then
   `rex --autostart=false actions` and `rex --autostart=false keymap`.
-  Verify `parfocal_toggle`, `parfocal_status`, no `parfocal_load_error` and
+  Verify `parfocal_toggle`, `parfocal_toggle_column`, `parfocal_status`, no `parfocal_load_error` and
   all previous unrelated names and keys. If unchanged and healthy, do nothing.
   Registration never starts a controller. See [operation](toggle.md).
 

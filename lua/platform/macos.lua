@@ -19,8 +19,15 @@ return function(root, cli)
     return title, detail, token
   end
 
-  local function toggle(tab, chrome)
-    local argv = command(tab, chrome and 'chrome_rows='..chrome)
+  local function toggle(tab, chrome, column)
+    local option = chrome and 'chrome_rows='..chrome
+    local argv
+    if column then
+      local request = string.format('column=%.0f:%s', assert(tab.revision), assert(tab.focus))
+      argv = command(tab, request, option)
+    else
+      argv = command(tab, option)
+    end
     local handle = assert(rex.exec.start(argv, {detach=true}))
     local result, err = handle:wait(.25)
     if not result then assert(err == 'timeout', err)

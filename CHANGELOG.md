@@ -7,6 +7,11 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+### Added
+
+- Toggle the focused column independently of other stacks. The tab toggle
+  stops all selected columns. Changing a stack’s topology clears its selection.
+
 ### Fixed
 
 - Give the Status picker its required title so it can show pending recovery

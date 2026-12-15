@@ -50,24 +50,78 @@ if [ "${5-}" = status ]; then
     fi
     exit
 fi
+column=
+case "${5-}" in
+    column=*)
+        column=${5#column=}
+        case "$column" in ''|*[!a-zA-Z0-9:-]*) exit 2;; esac
+        shift
+        ;;
+esac
 if "$busy"; then
-    : > "$lock/stop"
-    exec 8>&-
-    "$cli" --autostart=false do -s "$sid" -e 'assert(rex.session.view{})' >/dev/null
+    if [ -n "$column" ]; then
+        [ -f "$lock/columns" ] && [ ! -f "$lock/stop" ] ||
+            { echo "Stop the tab accordion before selecting columns" >&2; exit 1; }
+        [ ! -f "$lock/stop.column" ] ||
+            { echo "Column request still pending" >&2; exit 1; }
+        printf '%s\n' "$column" > "$lock/request.tmp"
+        mv "$lock/request.tmp" "$lock/stop.column"
+    else
+        : > "$lock/stop"
+    fi
+    if [ -z "$column" ]; then exec 8>&-; fi
+    if ! "$cli" --autostart=false do -s "$sid" -e 'assert(rex.session.view{})' >/dev/null; then
+        if [ -n "$column" ]; then rm -f "$lock/stop.column"; fi
+        exit 1
+    fi
+    if [ -n "$column" ]; then
+        # Cleanup also takes the probe. Until we release it, only the listener
+        # can consume the request. Never call a disappearing runner success.
+        n=0
+        while [ -f "$lock/stop.column" ] && [ "$n" -lt 10 ]; do
+            sleep .01
+            n=$((n+1))
+        done
+        if [ -f "$lock/stop.column" ]; then
+            rm -f "$lock/stop.column"
+            echo "Column request not confirmed; check Parfocal: Status" >&2
+            exit 1
+        fi
+    fi
     exit
+fi
+if [ -n "$column" ] && [ -f "$journal" ]; then
+    echo "Tab recovery pending; use Toggle Accordion to restore or Status to keep the current layout" >&2
+    exit 1
 fi
 mkdir -p "$lock"
 : > "$lock/managed"
-rm -f "$lock/stop" "$lock.status" "$lock.status.tmp"
-trap 'rm -f "$lock/stop" "$lock/managed"; rmdir "$lock"' EXIT
+cleanup_requests() {
+    rm -f "$lock/columns" "$lock/stop.column" "$lock/stop.column.claimed" "$lock/request.tmp" "$lock/stop"
+}
+cleanup_requests
+rm -f "$lock.status" "$lock.status.tmp"
+cleanup() {
+    # Serialize marker removal with publication; the lifetime guard stays held.
+    exec 8>>"$lock.probe"
+    /usr/bin/lockf 8
+    cleanup_requests
+    rm -f "$lock/managed"
+    rmdir "$lock"
+}
+trap cleanup EXIT
 generation=$(/usr/bin/uuidgen)
 recover=false
 if [ -f "$journal" ]; then recover=true; fi
-exec 8>&-
 case "${5-}" in
     chrome_rows=*) set -- "$5" ;;
     *) set -- ;;
 esac
+if [ -n "$column" ]; then
+    : > "$lock/columns"
+    set -- "$@" "column=$column"
+fi
+exec 8>&-
 "$cli" --autostart=false do -s "$sid" "$root/accordion.lua" --fail-fast \
     "sid=$sid" "wid=$wid" discover=true "control=$lock/stop" \
     "status=$lock.status" "wrapper=$$" "journal=$journal" "recover=$recover" "generation=$generation" "$@" \

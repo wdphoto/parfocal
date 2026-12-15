@@ -16,7 +16,7 @@ return function(root, cli, options)
     for _, w in ipairs(v.windows) do
       if w.window_id == v.active_window_id then
         assert(not ctx.block_id or ctx.block_id == w.focused_block_id, 'focus changed')
-        return {session=v.session_id, window=w.window_id}
+        return {session=v.session_id, window=w.window_id, focus=w.focused_block_id, revision=v.revision}
       end
     end
     error('no active tab')
@@ -26,6 +26,11 @@ return function(root, cli, options)
     name='parfocal_toggle', title='Parfocal: Toggle Accordion', category='Parfocal',
     description='Start or stop the accordion in this tab', keywords='pane resize',
     run=function(ctx) return runtime.toggle(target(ctx), chrome) end,
+  }
+  rex.action{
+    name='parfocal_toggle_column', title='Parfocal: Toggle Focused Column', category='Parfocal',
+    description='Start or stop the accordion only in this stack', keywords='pane resize',
+    run=function(ctx) return runtime.toggle(target(ctx), chrome, true) end,
   }
   rex.action{
     name='parfocal_status', title='Parfocal: Status', category='Parfocal',

@@ -18,6 +18,29 @@ it, toggle off in each managed tab while active, tiled, unzoomed and unshared.
 Removing the entry alone does not terminate an existing runner. No live
 config, reload, login item or shortcut is needed for the test below.
 
+## Choosing columns
+
+With the tab accordion off, focus a terminal in a vertical stack and run
+**Parfocal: Toggle Focused Column** (`parfocal_toggle_column`). Only selected
+stacks follow focus and resize. Repeat in a different stack to add it. Repeat
+in a selected stack to restore its confirmed ratios and remove it. Removing
+the last selection stops the listener. Status shows the number selected.
+
+Changing a stack’s membership, order or internal splits ends its selection
+without resizing the replacement. A drag alone keeps the existing manual
+height rules. Changes to other columns do not cancel an unchanged stack.
+The single terminal in a sidebar or full-width bar cannot be selected.
+
+**Toggle Accordion** stops all selections. To go from whole-tab mode to
+column mode, stop the whole-tab accordion first. Neither mode starts
+automatically. The column action refuses pending tab recovery: use **Toggle
+Accordion** to attempt recovery or **Status** to keep the current layout.
+
+Both actions use one tab guard. The column action passes the observed view
+revision and focus ID. A running column listener accepts one pending request
+via atomic rename and the same wake as Stop. A stale request never selects a
+different stack. Check Status and retry after focus or layout settles.
+
 ## Checking this tab
 
 Run **Parfocal: Status** in the command palette for the active tab. Dismiss

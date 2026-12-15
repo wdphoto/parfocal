@@ -22,6 +22,7 @@ with tempfile.TemporaryDirectory() as tmp:
     cli.write_text('''#!/bin/sh
 case "$*" in *" -e "*) exit 0;; esac
 echo $$ >> "$HOME/starts"
+printf '%s\\n' "$@" > "$HOME/args"
 while [ ! -f "$HOME/release" ]; do sleep .05; done
 ''')
     cli.chmod(0o700)
@@ -43,6 +44,8 @@ while [ ! -f "$HOME/release" ]; do sleep .05; done
             record.write_text('Paused: shared session\nrevision 2\n')
             assert status() == record.read_text()
             assert not (lock/'stop').exists()
+            rejected = subprocess.run(cmd + ['column=1:block:a'], env=env, capture_output=True, timeout=2)
+            assert rejected.returncode and not (lock/'stop').exists()
             if generation == 1:
                 proc.kill()
                 proc.wait()
@@ -64,8 +67,38 @@ while [ ! -f "$HOME/release" ]; do sleep .05; done
             assert status().startswith('Stopped: unexpected exit')
         else:
             assert status() == record.read_text()
+    (home/'release').unlink()
+    (home/'args').unlink()
+    request = ['column=8000003552:block:a', 'chrome_rows=0']
+    proc = subprocess.Popen(cmd + request, env=env, start_new_session=True)
+    try:
+        wait(lambda: (home/'args').exists() and request[0] in (home/'args').read_text())
+        assert request[1] in (home/'args').read_text().splitlines()
+        pending = lock/'stop.column'
+        pending.write_text('pending')
+        duplicate = subprocess.run(cmd + request, env=env, capture_output=True, timeout=2)
+        assert duplicate.returncode and pending.read_text() == 'pending'
+        pending.unlink()
+        sender = subprocess.Popen(cmd + ['column=8000003553:block:b'], env=env)
+        wait(pending.exists)
+        assert pending.read_text().strip() == '8000003553:block:b'
+        pending.unlink()  # Simulate acceptance by the listener.
+        assert sender.wait(timeout=2) == 0
+        lost = subprocess.run(cmd + request, env=env, capture_output=True, timeout=2)
+        assert lost.returncode and not pending.exists() and not (lock/'stop').exists()
+        assert len(starts.read_text().split()) == 3
+        (home/'release').touch()
+        assert proc.wait(timeout=2) == 0 and not lock.exists()
+    finally:
+        if proc.poll() is None:
+            os.killpg(proc.pid, signal.SIGKILL)
+            proc.wait()
+    print('PASS: column mode, one listener, queued request and tab-mode exclusion')
     journal = home/'Library/Application Support/parfocal/session-tab.json'
     journal.write_text('first')
+    blocked = subprocess.run(cmd + request, env=env, capture_output=True, timeout=2)
+    assert blocked.returncode and b'recovery pending' in blocked.stderr
+    assert journal.read_text() == 'first' and not lock.exists()
     token = status().splitlines()[2]
     journal.write_text('second')
     for invalid in ('', token):

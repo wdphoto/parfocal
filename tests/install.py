@@ -55,7 +55,7 @@ with tempfile.TemporaryDirectory(prefix='pf install ') as tmp:
     snippet = snippet.replace("'/absolute/config/parfocal'", json.dumps(str(module)))
     snippet = snippet.replace("'/absolute/bin/rex'", json.dumps(cli))
     unrelated = 'rex.action{name="existing", title="Existing", run=function() end}\n'
-    healthy = {'parfocal_toggle', 'parfocal_status'}
+    healthy = {'parfocal_toggle', 'parfocal_toggle_column', 'parfocal_status'}
     init.write_text('')
     for conflict in ('file', 'directory', 'dangling'):
         if conflict == 'file':
@@ -77,7 +77,7 @@ with tempfile.TemporaryDirectory(prefix='pf install ') as tmp:
         init.write_text(snippet + original)
         link(repo/'lua')  # exact existing link: no second registration
         assert init.read_text() == snippet + original
-        check(init, count + 2)
+        check(init, count + len(healthy))
         assert cold_actions(cli, init) == healthy | ({'existing'} if original else set())
         if original:
             module.unlink()
@@ -100,9 +100,9 @@ with tempfile.TemporaryDirectory(prefix='pf install ') as tmp:
 
             shutil.copyfile(repo/'lua/platform/macos.lua', adapter)
             for path in (plain, init):
-                check(path, 3)
+                check(path, len(healthy) + 1)
                 assert cold_actions(cli, path) == healthy | {'existing'}
-            print('PASS: restoring the pinned adapter returns Toggle, Status and the sentinel')
+            print('PASS: restoring the pinned adapter returns both toggles, Status and the sentinel')
 
             partial = ('return function()\n'
                        '  rex.action{name="parfocal_toggle", title="Partial", run=function() end}\n'
@@ -118,7 +118,7 @@ with tempfile.TemporaryDirectory(prefix='pf install ') as tmp:
             print('PASS: guarded setup failures stay visible, even after a partial registration')
             module.unlink()
             link(repo/'lua')
-            check(init, 3)
+            check(init, len(healthy) + 1)
             assert cold_actions(cli, init) == healthy | {'existing'}
         installed = init.read_text()
         assert installed.startswith(snippet)

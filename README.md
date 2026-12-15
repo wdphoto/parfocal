@@ -8,7 +8,11 @@ A terminal focus accordion thing for Rex. I will make this usable soon.
 2. Open the command palette and run **Parfocal: Toggle Accordion**.
 3. Switch panes to expand them. Drag a divider to set that column’s preferred height.
 
-Run the toggle again to stop. Keep the tab active and unzoomed so Parfocal can restore the dividers it still controls. Manual edits take precedence.
+For just one stack, start with **Parfocal: Toggle Focused Column** instead.
+Use it again in another stack to add that column, or in a selected stack to
+restore it and stop managing it. [How column selection works](docs/toggle.md#choosing-columns).
+
+Run **Toggle Accordion** to stop the entire tab. Keep the tab active and unzoomed so Parfocal can restore the dividers it still controls. Manual edits take precedence.
 
 If resizing pauses, run **Parfocal: Status**. If it shows **recovery pending**, toggle once to attempt a restore or choose **Keep current layout** to leave the dividers as they are.
 

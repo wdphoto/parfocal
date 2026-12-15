@@ -15,7 +15,7 @@ end
 rex = {
   action=function(def) actions[def.name] = def.run end,
   session={view=function()
-    return {session_id='s', active_window_id=window,
+    return {session_id='s', revision=8000003552, active_window_id=window,
       windows={{window_id=window, focused_block_id=focus}}}
   end},
   ui={pick=function(opts)
@@ -67,4 +67,7 @@ window = 'w'
 pick = function() return 'keep' end
 assert(actions.parfocal_status(ctx) == 'Kept current layout')
 assert(#calls == 8 and calls[8][7] == 'keep' and calls[8][8] == 'opaque token')
+actions.parfocal_toggle_column(ctx)
+assert(calls[9][7]=='column=8000003552:b' and calls[9][8]=='chrome_rows=0')
+assert(not pcall(actions.parfocal_toggle_column, {session_id='s',block_id='other'}))
 print('PASS: palette targets, Mac arguments, local-only toggle and guarded Keep')
