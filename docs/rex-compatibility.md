@@ -6,7 +6,7 @@
 registration checked: Toggle and Status are both present; neither invoked.
 The live schema and [official resize reference](https://www.superlogical.com/rex/docs/reference/api#sessionresizepane)
 still have no conditional resize. The [sibling module docs](https://www.superlogical.com/rex/docs/customize/config#splitting-configuration)
-still match the install guide. Via `gh`: public [main `74579c1`](https://github.com/wdphoto/parfocal/commit/74579c1ec4bd2beb1dc5870c6f4cd443d9ab61b2),
+still match the install guide. Via `gh`: public [main `5b6621f`](https://github.com/wdphoto/parfocal/commit/5b6621f81aba463cfec6ce4a437224769c50faaf),
 no `stage` branch, community `smart-splits` and `rex-durable` pins below
 unchanged. Superlogical MCP latest Mac 1.0.1-preview.2 build 2338
 (`696d1a33`) and Server & CLI 1.0.2-preview.3 (`b74a3a36`) are unchanged.
