@@ -42,6 +42,21 @@ Combine different stacks side by side. Each column remembers its own expanded pa
 
 By default, the expanded pane gets up to 80% of a two- or three-pane stack, or 90% with four or more panes. Smaller windows leave more room for the other panes.
 
+## How it works
+
+Parfocal is a Lua modification for Rex, not a replacement terminal. A palette
+command starts a listener for one tab. When focus changes, the listener reads
+the pane layout and moves the horizontal dividers in the focused stack. It
+leaves column widths alone and never closes or recreates a terminal.
+
+Drag a divider yourself and Parfocal treats that as your edit. When you turn
+it off, it restores only the dividers it can still identify as its own.
+
+To explore the code, start with the [layout rules](docs/layout-contract.md),
+then follow a focus change through the [controller](lua/parfocal/controller.lua)
+and [geometry planner](lua/parfocal/geometry.lua). The [architecture guide](docs/architecture.md)
+explains how the listener starts, stops and recovers after a crash.
+
 ## Get started
 
 1. [Set up Parfocal](docs/install.md) and stack two terminals vertically in a tab.
