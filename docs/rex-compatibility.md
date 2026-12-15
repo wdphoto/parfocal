@@ -17,6 +17,39 @@ No live layout, config, or server changes during preflight. A later approved
 passed in a disposable session. Independent second-client behavior was not
 retested.
 
+## Supported setup and update sign-off
+
+Parfocal supports one local Mac app connected to its local server. The
+verified tuple is Mac 1.0.0 build 2275, bundled CLI 1.0.1 and the selected
+project CLI 1.0.1 (both `fd6318a2`), connected server 1.0.1/API 31. The live
+palette check used a dedicated, detached Parfocal checkout at
+[`943e68e`](https://github.com/wdphoto/parfocal/commit/943e68e).
+These are tested versions, not a promise that newer or remote combinations work.
+
+1. **Preflight:** Record the running app build, bundled CLI version, actual
+   project CLI path/version, connected server version/API, and both the old
+   and proposed Parfocal revisions. Check the live action names and bindings
+   as the baseline. Recheck the resize schema and upstream changes; don't
+   relax the controller's guards to get a new build working.
+2. **Stage:** Use a separate pinned checkout and [a draft config](install.md#verify-before-and-after-applying).
+   Require both Parfocal actions, the unrelated actions and bindings, and no
+   `parfocal_load_error`. Run the offline checks and private cold-start test.
+   A guarded import can pass `config check` while still being broken.
+3. **Apply only with approval:** Toggle off every managed tab and resolve
+   pending recovery while the old build is still installed. Keep the old
+   revision, config backup and link target. Never clear a lock or journal
+   to force an update. After the approved apply, compare the action and
+   binding inventory and run [disposable live checks](validation.md) with
+   separate approval. Verify cleanup and the original session inventory.
+4. **Go/no-go:** A human reviews the results and the daily-driver walkthrough
+   before signing off. Missing actions, unexpected binding changes, unsafe
+   restoration or failed cleanup mean stop. [Roll back](install.md#update-or-uninstall)
+   to the verified prior revision and reviewed config; don't reload a known
+   broken entry. Record untested scenarios as unverified, not passes. No
+   automatic upgrade, restart or release is implied by these checks.
+
+## Previous checks
+
 **Distribution preflight, 2026-12-15.** Running Mac build 2275;
 bundled and PATH CLI 1.0.1 (`fd6318a2`); connected server 1.0.1/API 31.
 Checked the installed skill and live actions: Toggle and Status are both

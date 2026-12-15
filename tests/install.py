@@ -20,6 +20,13 @@ def check(path, count, diagnostic=''):
     assert diagnostic in output, output
 
 
+def check_rejected(path, diagnostic):
+    result = sp.run([cli, '--autostart=false', 'config', 'check', str(path)],
+                    text=True, capture_output=True)
+    output = result.stdout + result.stderr
+    assert result.returncode == 1 and diagnostic in output, (result.returncode, output)
+
+
 def link(root, conflict=False):
     result = sp.run([sys.executable, '-B', '-', str(init), str(root)],
                     input=link_check, text=True, capture_output=True)
@@ -81,17 +88,38 @@ with tempfile.TemporaryDirectory(prefix='pf install ') as tmp:
             candidate = base/'upgrade'
             shutil.copytree(repo/'lua', candidate)
             link(candidate)
-            (candidate/'platform/macos.lua').unlink()
+            adapter = candidate/'platform/macos.lua'
+            adapter.unlink()
+            plain = base/'unguarded account.lua'
+            plain.write_text(f'require("parfocal.action")({json.dumps(str(module))}, {json.dumps(cli)})\n' + original)
+            check_rejected(plain, 'parfocal.platform.macos')
+            assert cold_actions(cli, plain) == set(), 'unguarded failure must be distinguishable'
             check(init, 2, 'parfocal.platform.macos')
             assert cold_actions(cli, init) == fallback
-            for code, reason in [('not valid lua !!!', 'action.lua'),
-                                 ('return function() error("broken setup") end', 'broken setup')]:
+            print('PASS: missing Mac adapter rejects bare require; guarded config keeps sentinel and diagnostic')
+
+            shutil.copyfile(repo/'lua/platform/macos.lua', adapter)
+            for path in (plain, init):
+                check(path, 3)
+                assert cold_actions(cli, path) == healthy | {'existing'}
+            print('PASS: restoring the pinned adapter returns Toggle, Status and the sentinel')
+
+            partial = ('return function()\n'
+                       '  rex.action{name="parfocal_toggle", title="Partial", run=function() end}\n'
+                       '  error("partial registration")\nend')
+            for code, reason, names in [
+                ('not valid lua !!!', 'action.lua', fallback),
+                ('return function() error("broken setup") end', 'broken setup', fallback),
+                (partial, 'partial registration', fallback | {'parfocal_toggle'}),
+            ]:
                 (candidate/'action.lua').write_text(code)
-                check(init, 2, reason)
-            assert cold_actions(cli, init) == fallback
+                check(init, len(names), reason)
+                assert cold_actions(cli, init) == names
+            print('PASS: guarded setup failures stay visible, even after a partial registration')
             module.unlink()
             link(repo/'lua')
             check(init, 3)
+            assert cold_actions(cli, init) == healthy | {'existing'}
         installed = init.read_text()
         assert installed.startswith(snippet)
         init.write_text(installed[len(snippet):])
