@@ -18,7 +18,10 @@ rex = {
     return {session_id='s', active_window_id=window,
       windows={{window_id=window, focused_block_id=focus}}}
   end},
-  ui={pick=function(opts) return pick(opts.items) end},
+  ui={pick=function(opts)
+    assert(type(opts.title) == 'string' and opts.title:match('%S'), 'rex.ui.pick: title is required')
+    return pick(opts.items)
+  end},
   exec=setmetatable({
     start=function(argv, opts)
       check(argv)
