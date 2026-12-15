@@ -12,6 +12,11 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - Give the Status picker its required title so it can show pending recovery
   and offer **Keep current layout**.
 
+### Removed
+
+- The demo recording and compositing scripts are now local-only; the accordion
+  and optional Mac resize presets are unchanged.
+
 ## [0.0.6] - 2026-12-14
 
 ### Added

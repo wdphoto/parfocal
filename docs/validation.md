@@ -57,6 +57,8 @@ window, sampled a red terminal stripe at 60 fps and compared three API writes
 (.25→.75→.25→.75) per style. This is not a native frame drag. Timing is
 approximate: recording-start callback vs video time zero plus frame sampling,
 measured from CLI invocation, not a synchronized input-to-display benchmark.
+Rerunning this optional test requires the local `demo/record.swift` helper,
+which is no longer shipped.
 
 | Style | Approximate ms to large rendered change | Probe SIGWINCH |
 | --- | --- | --- |

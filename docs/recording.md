@@ -7,7 +7,9 @@ install anything or change the default layout policy.
 
 ## Reproduce the build
 
-From the checkout root, with the intended local Rex window frontmost:
+The demo scripts are kept locally in `demo/` and are not included in new
+checkouts. The command below is for a checkout with those scripts present.
+Run it from the checkout root with the intended local Rex window frontmost:
 
 ```sh
 python3 -B demo/tour.py SESSION_LABEL --beat

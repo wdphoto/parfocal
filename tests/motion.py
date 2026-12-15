@@ -10,6 +10,9 @@ from focus import rex
 from workloads import visible
 
 
+RECORDER_SOURCE = Path(__file__).resolve().parents[1] / 'demo' / 'record.swift'
+
+
 def exercise(sid, work, label):
     def style():
         return sp.check_output(['defaults','read','com.superlogical.rex','Workspace.animationStyle'],text=True).strip()
@@ -28,7 +31,7 @@ def exercise(sid, work, label):
         api('resize_pane',before_block_id=top,after_block_id=bottom,direction='vertical',ratio=ratio)
 
     recorder = work/'record'
-    sp.run(['swiftc','-parse-as-library','demo/record.swift','-o',recorder],check=True)
+    sp.run(['swiftc','-parse-as-library',RECORDER_SOURCE,'-o',recorder],check=True)
     native = sp.check_output([recorder,label,'id'],text=True).strip()
     flags = ['-s',sid,'--cwd',str(work),'--shell=none']
     paint = '''import signal,time
@@ -80,5 +83,7 @@ time.sleep(90)'''
 
 
 if __name__=='__main__':
+    if not RECORDER_SOURCE.is_file():
+        raise SystemExit('Motion capture requires the local demo/record.swift helper; it is not shipped.')
     client = sys.argv[1]
     visible(client,'short',exercise)
