@@ -73,6 +73,23 @@ restored and verified Snappy. Keep instant API changes, not extra Lua writes.
 
 ## Recovery and daily use
 
+### Installed Status picker — 2026-12-15 UTC
+
+On Mac build 2275, server 1.0.1/API 31, a two-pane disposable session went
+from a 0.500000 split ratio to 0.211538. Killing only its confirmed controller
+process group left recovery pending. The real command palette opened
+**Parfocal: Status**; its picker showed recovery pending and offered **Keep
+current layout**. Selecting it cleared the recovery journal and reported
+`Stopped: kept current layout`. The split tree and session revision (6) were
+unchanged. No live configuration was edited or reloaded.
+
+Cleanup passed: the disposable window and session were removed, and all four
+original session IDs were present afterward. A first attempt stopped at the
+UI hit test before choosing Keep; normal guarded recovery and cleanup passed
+on that attempt as well. Independent second-client behavior was not tested.
+
+### Earlier runs
+
 ```sh
 python3 -B tests/locks.py
 python3 -B tests/crash.py "$CLIENT"

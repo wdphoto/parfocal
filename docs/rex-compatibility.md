@@ -1,5 +1,22 @@
 # Rex compatibility — 2026-12-15
 
+**Session recheck, 2026-12-15 UTC.** Running Mac app 1.0.0 build 2275
+(confirmed against the running PID); bundled and PATH/project CLI 1.0.1
+(`fd6318a2`); connected server 1.0.1/API 31. Installed skill and live
+registration checked: Toggle and Status are both present; neither invoked.
+The live schema and [official resize reference](https://www.superlogical.com/rex/docs/reference/api#sessionresizepane)
+still have no conditional resize. The [sibling module docs](https://www.superlogical.com/rex/docs/customize/config#splitting-configuration)
+still match the install guide. Via `gh`: public [main `74579c1`](https://github.com/wdphoto/parfocal/commit/74579c1ec4bd2beb1dc5870c6f4cd443d9ab61b2),
+no `stage` branch, community `smart-splits` and `rex-durable` pins below
+unchanged. Superlogical MCP latest Mac 1.0.1-preview.2 build 2338
+(`696d1a33`) and Server & CLI 1.0.2-preview.3 (`b74a3a36`) are unchanged.
+The [accordion request](https://discord.com/channels/1546797889009881158/1572745972956790894)
+is still active; the Parfocal demo linked there is not a native Rex release.
+No live layout, config, or server changes during preflight. A later approved
+[Status/Keep smoke test](validation.md#installed-status-picker--2026-12-15-utc)
+passed in a disposable session. Independent second-client behavior was not
+retested.
+
 **Distribution preflight, 2026-12-15.** Running Mac build 2275;
 bundled and PATH CLI 1.0.1 (`fd6318a2`); connected server 1.0.1/API 31.
 Checked the installed skill and live actions: Toggle and Status are both
