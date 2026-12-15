@@ -1,6 +1,6 @@
 # Parfocal
 
-A terminal focus accordion thing for Rex
+A terminal focus accordion thing for Rex. I will make this usable soon.
 
 ## Get started
 
