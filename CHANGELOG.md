@@ -7,34 +7,43 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [0.0.14] - 2026-12-16
+
 ### Added
 
-- Run the non-UI checks together with `sh tests/check.sh`.
 - Add a reversible macOS `install.sh` install/uninstall helper that previews
   without loading the config, validates a staged config, compares exact
   actions and ordered bindings, backs up config and rolls back on failure
   without reloading Rex or touching running controllers. It preserves
   user-owned bindings and pre-existing module links.
-- Toggle the focused column independently of other stacks. The tab toggle
-  stops all selected columns. Changing a stack’s topology clears its selection.
-- A contributor guide with the code map, safety invariants and checks.
+- Shorten the install quick start and document one optional, user-owned
+  `shift+cmd+f → parfocal_toggle` example with Settings/keymap/chord caveats.
+- Run the installer and manual install suites from `sh tests/check.sh`.
+
+### Changed
+
+- Expand install/removal coverage for exact actions, ordered bindings,
+  optional bindings, cold inventories, link provenance, shared profiles,
+  rollback and uninstall safety.
+
+## [0.0.13] - 2026-12-16
 
 ### Fixed
 
 - Distinguish retryable recovery waits from blocked recovery, label stored
-  reasons as last observed, and keep the Status picker non-resizing. Explain
-  changed app identities, invalid recovery fields and unsupported layers.
-  Reject empty targets before starting a listener.
-- Verify the session and physical window in visible tests and refuse stale
-  recording targets. Setup and teardown now prompt for an explicit handoff.
-- Retire satisfied divider claims on a verified stop. Preserve unknown lock
-  files without turning interrupted setup or cleanup into a legacy lock.
-- Recover focus when terminal sizes arrive late and finish multi-column frame
-  changes across out-of-order notifications and transient size errors.
-- Give the Status picker its required title so it can show pending recovery
-  and offer **Keep current layout**.
-- Reflow healthy columns after the focused stack runs out of size retries,
-  without waiting for another window resize.
+  reasons as last observed, and keep the Status picker non-resizing. Treat old
+  lost clients, connected old apps, active guests, non-app clients, settling
+  relaunched apps and temporarily unavailable client lists with distinct
+  guidance.
+
+## [0.0.12] - 2026-12-15
+
+### Added
+
+- A contributor guide with the code map, safety invariants and checks.
+
+### Fixed
+
 - Recover after the Mac app relaunches. Recovery adopts the new app only if it
   is the sole connected local macOS app for the same user, owns the terminals,
   and the old app is gone, and only if the saved topology and confirmed ratios
@@ -46,6 +55,60 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   say it is still pending instead of showing Status as if it were delivered.
   Explain rejected IDs.
 - Refuse a non-boolean `recover` argument instead of treating it as true.
+
+### Changed
+
+- Explain that a relaunched app's old client can remain listed for about a
+  minute before recovery can proceed.
+
+## [0.0.11] - 2026-12-15
+
+### Added
+
+- Run the non-UI checks together with `sh tests/check.sh`.
+
+### Fixed
+
+- Explain changed app identities, invalid recovery fields and unsupported
+  layers. Reject empty targets before starting a listener.
+- Verify the session and physical window in visible tests and refuse stale
+  recording targets. Setup and teardown now prompt for an explicit handoff.
+
+## [0.0.10] - 2026-12-15
+
+### Added
+
+- Toggle the focused column independently of other stacks. The tab toggle
+  stops all selected columns. Changing a stack's topology clears its selection.
+
+### Fixed
+
+- Retire satisfied divider claims on a verified stop. Preserve unknown lock
+  files without turning interrupted setup or cleanup into a legacy lock.
+- Recover focus when terminal sizes arrive late and finish multi-column frame
+  changes across out-of-order notifications and transient size errors.
+
+## [0.0.9] - 2026-12-14
+
+### Added
+
+- Document the tested Rex baseline and update sign-off, and cover broken-module
+  upgrades and guarded recovery offline.
+
+## [0.0.8] - 2026-12-14
+
+### Changed
+
+- Document repair of legacy Parfocal loaders and the guarded replacement block.
+
+## [0.0.7] - 2026-12-14
+
+### Fixed
+
+- Give the Status picker its required title so it can show pending recovery
+  and offer **Keep current layout**.
+- Reflow healthy columns after the focused stack runs out of size retries,
+  without waiting for another window resize.
 
 ### Removed
 
