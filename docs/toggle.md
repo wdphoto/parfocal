@@ -97,8 +97,8 @@ A failed cleanup leaves unknown files in that sibling; inspect them before
 moving them aside. Status reports the obstruction rather than assuming
 a listener is running. An unmarked public directory is never taken over. Errors may leave a sibling `.log` file with CLI diagnostics.
 
-The controller discovers all tiled terminal columns, including columns above
-[a single full-width bottom terminal](resize-presets.md#full-width-bottom-pane).
+The controller discovers tiled terminal columns. A [full-width bottom
+bar](layout-contract.md#full-width-bottom-bar--reported-issue) has a reported issue.
 The width and bottom-bar dividers stay under user control. It prefers 80% with a
 six-row neighbor target for two or three panes. Four or more use a 90%
 default and a three-row target. See [row calibration](row-measurement.md).

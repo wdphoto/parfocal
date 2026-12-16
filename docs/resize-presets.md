@@ -45,6 +45,9 @@ Validate changed config with `rex --autostart=false config check`. Reload only w
 
 ## Full-width bottom pane
 
+**Reported issue:** The following describes the intended behavior and an
+older successful run. [Current support and retest plan](layout-contract.md).
+
 Split a full-width terminal below, then split **the top region** left/right. The two upper columns may be single panes or vertical terminal stacks. For example: one upper-left pane, an upper-right two-pane stack, and one full-width bottom shell. Parfocal reflows visited upper stacks after a native resize. Rex scales all panes with the frame, including the bar. You can still drag the bar height or column widths; Parfocal doesn't write those dividers. Focusing the bar leaves the upper selections alone. Turning off Parfocal restores still-managed stack dividers without undoing a manual bar or column-width change.
 
 ## Verification

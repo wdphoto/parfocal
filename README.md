@@ -18,4 +18,6 @@ If resizing pauses, run **Parfocal: Status**. If it shows **recovery pending**, 
 
 Run `sh tests/check.sh` for [non-UI checks](docs/validation.md#local-checks).
 
-[Supported layouts](docs/layout-contract.md) · [Recovery](docs/toggle.md) · [Update or uninstall](docs/install.md#update-or-uninstall) · [Changelog](CHANGELOG.md) · [MIT license](LICENSE)
+**Layouts:** Use vertical stacks, sidebars or independent columns. The full-width bottom bar has a reported issue. See [layout examples and limits](docs/layout-contract.md).
+
+[Recovery](docs/toggle.md) · [Update or uninstall](docs/install.md#update-or-uninstall) · [Changelog](CHANGELOG.md) · [MIT license](LICENSE)

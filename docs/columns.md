@@ -1,5 +1,8 @@
 # Independent columns — 2026-12-12
 
+> Historical notes. The full-width bottom bar has a reported issue.
+> See [current layout support](layout-contract.md).
+
 The foreground controller binds to one session, window, tiled layer and ordered
 set of columns. It accepts horizontal splits separating vertical subtrees,
 optionally above one full-width bottom terminal. This bottom divider is

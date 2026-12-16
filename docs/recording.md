@@ -5,6 +5,20 @@ The reference take is a silent, 22.5-second H.264 MOV at 1920×1080 and
 HTML prototype. The recording tools are separate from the toggle and do not
 install anything or change the default layout policy.
 
+## Next demo: two stacks
+
+Use a disposable Rex window with clean shells and no personal prompts.
+Start with two columns split into stacks. Toggle the tab on, switch focus
+within the left stack, then switch to the right. Hold long enough to see the
+left stack stay put. Drag a stack divider, change focus and stop. Show that
+the column widths and manual edit survive. Skip the bottom bar until it
+passes the [layout checks](layout-contract.md). This is a shot list, not
+a recorded result.
+
+Before any capture, confirm a single app client, session ownership and the
+native window ID. Abort on ambiguity. Review the clip and verify cleanup
+separately. The older tour below has a different shot list.
+
 ## Reproduce the build
 
 The demo scripts are kept locally in `demo/` and are not included in new
