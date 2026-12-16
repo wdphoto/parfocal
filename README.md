@@ -17,8 +17,9 @@ Run **Toggle Accordion** to stop the entire tab. Keep the tab active and unzoome
 
 If resizing pauses, run **Parfocal: Status**. If it shows **recovery pending**, toggle once to attempt a restore or choose **Keep current layout** to leave the dividers as they are.
 
-After the Rex app relaunches, that restore works only if the saved layout and
-Parfocal's last dividers still match exactly. Otherwise, or for a record from
+After the Rex app relaunches, wait about a minute for Rex to drop the old
+connection, then toggle from that tab. The restore works only if the saved
+layout and Parfocal's last dividers still match exactly. Otherwise, or for a record from
 before 0.0.12, use **Keep current layout**.
 
 Run `sh tests/check.sh` for non-UI checks.
