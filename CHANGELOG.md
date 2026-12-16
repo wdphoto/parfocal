@@ -50,7 +50,7 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ### Fixed
 
-- The [protected config block](docs/install.md) reports Parfocal import errors
+- The [protected config block](INSTALL.md) reports Parfocal import errors
   without aborting unrelated imports. Existing installs need the new block.
 - Pause on unsupported layouts and non-terminal panes instead of exiting
   with a pane expanded. Resume when the tab is safe to manage.
@@ -75,10 +75,9 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - Layouts with a full-width bottom terminal under independent
   accordion columns. Parfocal leaves the bar height and column widths under
   user control while the native window resizes.
-- [Optional Mac presets](docs/resize-presets.md) for 1280×720 and 1920×1080
+- Optional Mac presets for 1280×720 and 1920×1080
   with shared restoration of the original window frame.
 - Crash, shared-session, tab lifecycle and Vim/offline Pi soak tests.
-  See [live results and remaining risks](docs/validation.md).
 
 ## 0.0.4 - 2026-12-13
 
@@ -102,7 +101,7 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 - Same-window recording tours with empty shells, beat timing, a live macOS
   corner drag and terminal-row checks for stacks of up to five panes.
-- An experimental 720p dashboard capture and a [recording guide](docs/recording.md).
+- An experimental 720p dashboard capture and a recording guide.
 
 ### Changed
 

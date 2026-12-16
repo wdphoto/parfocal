@@ -1,7 +1,6 @@
 # Persistent Parfocal on a local Mac
 
-Use one local Rex Mac app and a local CLI/server. Tested on Mac build 2275,
-CLI/server 1.0.1, API 31. No remote servers, login service, automatic updates
+Use one local Rex Mac app and a local CLI/server. No remote servers, login service, automatic updates
 or startup toggle. This manual workflow needs no installer.
 
 ## Install or repair
@@ -99,12 +98,6 @@ or catch invalid syntax in `init.lua` itself, Rex validation errors or
 process failures. Treat any `parfocal_load_error` as a failed installation,
 even if some Parfocal names are present.
 
-The repair was exercised on CLI/server 1.0.1 in a temporary config with a
-nonstandard filename and a separate pinned checkout. The legacy loader failed;
-the guarded draft kept the unrelated action and binding and exposed both
-Parfocal actions. Backup restoration and a safe removal-only rollback both
-passed. The live config was not changed or reloaded.
-
 ## Verify before and after applying
 
 - Stage the draft in a private temporary directory with the same sibling
@@ -119,7 +112,7 @@ passed. The live config was not changed or reloaded.
   `rex --autostart=false actions` and `rex --autostart=false keymap`.
   Verify `parfocal_toggle`, `parfocal_toggle_column`, `parfocal_status`, no `parfocal_load_error` and
   all previous unrelated names and keys. If unchanged and healthy, do nothing.
-  Registration never starts a controller. See [operation](toggle.md).
+  Registration never starts a controller. See [usage](README.md#get-started).
 
 ## Update or uninstall
 

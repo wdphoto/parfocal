@@ -48,8 +48,7 @@ with tempfile.TemporaryDirectory(prefix='pf install ') as tmp:
         sp.run(['git', 'clone', '-q', '--local', str(source), str(repo)], check=True)
     init = base/'custom account.lua'
     module = base/'parfocal'
-    # Exercise the current migration instructions against either installed revision.
-    guide = (source/'docs/install.md').read_text()
+    guide = (repo/'INSTALL.md').read_text()
     link_check = textwrap.dedent(guide.split("<<'PY'\n")[1].split('\n   PY')[0])
     snippet = guide.split('```lua\n')[1].split('```')[0]
     snippet = snippet.replace("'/absolute/config/parfocal'", json.dumps(str(module)))

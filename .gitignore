@@ -5,6 +5,7 @@
 /.tank/
 /.parfocal/
 /demo/
+/docs/
 .env
 .env.*
 !.env.example
