@@ -23,6 +23,13 @@ function M.load(args)
   end
   local index = geometry.index(record.original)
   require_field(index, 'invalid original layout or divider ratio')
+  -- Records before 0.0.12 have no peer. They recover only with the same app.
+  local peer = record.peer
+  require_field(peer == nil or (type(peer)=='table' and type(peer.kind)=='string'
+    and type(peer.transport)=='string' and (peer.uid == nil or type(peer.uid)=='number')
+    and (peer.platform == nil or type(peer.platform)=='string')), 'invalid app peer')
+  require_field(record.adopted == nil or (record.adopted == true and peer ~= nil),
+    'invalid adopted binding')
   require_field(type(record.applied)=='table', 'missing or invalid applied divider map')
   for id, ratio in pairs(record.applied) do
     require_field(index.column_of_split[id], 'unknown applied divider')
@@ -31,10 +38,11 @@ function M.load(args)
   return record
 end
 
-function M.save(args, original, layer, app, applied)
+function M.save(args, original, layer, app, applied, peer, adopted)
   local path = args.journal
   local json = assert(rex.json.encode{version=1, session=args.sid, window=args.wid,
-    generation=assert(args.generation), original=original, layer=layer, app=app, applied=applied})
+    generation=assert(args.generation), original=original, layer=layer, app=app, peer=peer,
+    adopted=adopted or nil, applied=applied})
   M.replace(path, json)
 end
 

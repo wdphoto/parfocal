@@ -19,21 +19,29 @@ return function(root, cli)
     return title, detail, token
   end
 
+  -- A starting wrapper stays alive as the listener, so a timeout is normal.
+  -- A request to a running listener exits once it is claimed or withdrawn.
+  local start_wait, send_wait = .25, 2
+  local running = {Active=true, Paused=true, Starting=true}
+
   local function toggle(tab, chrome, column)
     local option = chrome and 'chrome_rows='..chrome
-    local argv
+    local argv, wait = nil, start_wait
     if column then
       local request = string.format('column=%.0f:%s', assert(tab.revision), assert(tab.focus))
       argv = command(tab, request, option)
+      if running[status(tab):match('^(%a+):')] then wait = send_wait end
     else
       argv = command(tab, option)
     end
     local handle = assert(rex.exec.start(argv, {detach=true}))
-    local result, err = handle:wait(.25)
-    if not result then assert(err == 'timeout', err)
+    local result, err = handle:wait(wait)
+    if not result then
+      assert(err == 'timeout', err)
+      -- Status describes the tab, not this request. Never present it as delivery.
+      if wait == send_wait then return 'Column request still pending; check Parfocal: Status' end
     elseif not result.ok then error(result.stderr, 0) end
-    local title = status(tab)
-    return title
+    return (status(tab))
   end
 
   local function keep(tab, token)

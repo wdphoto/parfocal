@@ -1,10 +1,18 @@
 local geometry = require('parfocal.geometry')
 local policy = require('parfocal.policy')
+-- Status files use the same atomic replace even without a journal path.
+local files = require('parfocal.journal')
 
 -- Each call owns one independent controller, including its timers and bindings.
 return function(rex, validate)
   local args = rex.args
   local sid, wid = assert(args.sid), assert(args.wid)
+  -- Rex passes recover=false as a boolean. A string would make "false" truthy.
+  assert(args.recover == nil or type(args.recover) == 'boolean', 'recover must be a boolean')
+  local recovery = args.recover == true
+  -- The wrapper's own uid. Without it, recovery never adopts a relaunched app.
+  local uid = args.uid
+  assert(uid == nil or (type(uid) == 'number' and uid >= 0 and uid == math.floor(uid)), 'invalid uid')
   local discover = not validate
   local chrome = args.chrome_rows and assert(tonumber(args.chrome_rows))
   assert(not chrome or (chrome >= 0 and chrome <= 12 and chrome == math.floor(chrome)),
@@ -21,11 +29,14 @@ return function(rex, validate)
   assert((seconds and seconds > 0 and seconds <= 120) or
     (discover and not seconds and type(args.control) == 'string'))
   assert(assert(rex.session.view{}).session_id == sid, 'listener session mismatch')
-  local original, layer_id, app_id
+  local original, layer_id, app_id, app_peer
+  -- Recovery rebound the record to a relaunched app. Persisted, so every later
+  -- recovery keeps rechecking eligibility and exact ratios.
+  local adopted = false
   local selected, applied, heights, manual = {}, {}, {}, {}
   local preferences = {}
   -- nil means whole-tab mode. An empty set must never mean "all".
-  local columns = args.column and not args.recover and {} or nil
+  local columns = args.column and not recovery and {} or nil
   local request = columns and args.column
   local retiring -- keep a partial restore separate from normal focus retries
   local function active()
@@ -40,7 +51,7 @@ return function(rex, validate)
 
   local function log(message)
     -- Detached controllers keep failure diagnostics, not a permanent activity log.
-    if args.control and not stopped and not message:match('^reflow stopped') then return end
+    if args.control and not stopped then return end
     print(message)
     io.flush()
   end
@@ -48,12 +59,12 @@ return function(rex, validate)
   -- Expected pauses return a reason; a changed identity must end the binding.
   -- Never infer ownership from an intended write. A crash between the Rex
   -- acknowledgment and rename leaves the new ratio unconfirmed: keep it.
-  local journal = args.journal and require('parfocal.journal')
-  local recorded, dirty = args.recover == true, false
+  local journal = args.journal and files
+  local recorded, dirty = recovery, false
   local function checkpoint()
     if not journal then return end
     dirty = true
-    journal.save(args, original, layer_id, app_id, applied)
+    journal.save(args, original, layer_id, app_id, applied, app_peer, adopted)
     recorded, dirty = true, false
   end
 
@@ -62,7 +73,7 @@ return function(rex, validate)
     if not args.status then return end
     local message = state..': '..tostring(reason):gsub('%c', ' '):sub(1,300)
     if message == last_status then return end
-    require('parfocal.journal').replace(args.status, message..'\n'..os.date('%Y-%m-%d %H:%M:%S')
+    files.replace(args.status, message..'\n'..os.date('%Y-%m-%d %H:%M:%S')
       ..' | revision '..tostring(seen)..' | wrapper pid '..tostring(args.wrapper)..'\n')
     last_status = message
   end
@@ -105,32 +116,72 @@ return function(rex, validate)
       -- restore validates the complete ordered split topology, including IDs.
       if not discover then assert(geometry.restore(root, original, focus)) end
     end
-    local owner
+    local owner, unowned = nil, false
     for _, b in ipairs(layer.blocks) do
       if b.creator_name ~= 'com.superlogical.terminal' then return nil, 'non-terminal block' end
       if owner and b.owner and owner ~= b.owner then
         return nil, 'mixed owners'
       end
       owner = owner or b.owner
+      unowned = unowned or not b.owner
     end
-    return {root=root, focus=focus, layer=layer.layer_id, owner=owner, index=index}
+    return {root=root, focus=focus, layer=layer.layer_id, owner=owner, unowned=unowned, index=index}
   end
 
-  local function check_clients(owner)
+  -- Record every binding's peer explicitly, so a remote binding can never
+  -- pass as a record that predates peers. Only a Unix socket proves the uid.
+  -- The uid identifies the OS user, not the app: same-uid code can already
+  -- drive this Rex server directly, so it is not a boundary we can defend.
+  local function peer_of(client)
+    local principal = client.principal or {}
+    return {kind=tostring(principal.kind or 'none'), transport=tostring(principal.transport or 'none'),
+      uid=type(principal.uid) == 'number' and principal.uid or nil, platform=client.info.platform}
+  end
+  local function local_mac(peer)
+    return uid ~= nil and type(peer) == 'table' and peer.kind == 'peer' and peer.transport == 'unix'
+      and peer.uid == uid and peer.platform == 'macos'
+  end
+  -- Unknown counts as connected: adoption fails closed if the list is unavailable.
+  local function connected_anywhere(id)
+    local ok, result = pcall(rex.call, 'client.list', {})
+    if not ok or type(result) ~= 'table' or type(result.clients) ~= 'table' then return true end
+    for _, c in ipairs(result.clients) do
+      if c.client_id == id and c.connection_state ~= 'disconnected' then return true end
+    end
+    return false
+  end
+
+  -- Success returns app, peer, adopt. Failure returns false, reason, fatal.
+  -- Only the first check of a one-shot recovery update may propose adoption.
+  local function check_clients(state, may_adopt)
+    local owner = state.owner
     local result = assert(rex.session.list_clients{session_id=sid})
-    local app
+    local app, peer, record
     for _, c in ipairs(result.clients or {}) do
       local kind = c.info and c.info.kind
       if kind ~= 'cli' then
         if kind ~= 'app' or app then return false, 'shared session' end
-        app = assert(c.client_id)
+        app, peer, record = assert(c.client_id), peer_of(c), c
       end
     end
-    if original and app and app ~= app_id then return false, 'client changed', true end
+    local adopt = original and app and app ~= app_id and true or false
+    -- A relaunched Mac app gets a new client ID. Only the first check of a
+    -- one-shot recovery may propose it, the recorded binding must have been
+    -- local the same way, and the old ID must be gone from the server.
+    if adopt and not (may_adopt and recovery and local_mac(app_peer)
+        and not connected_anywhere(app_id)) then
+      return false, 'client changed', true
+    end
+    -- Proposed or already adopted, the app must stay the sole, connected,
+    -- local same-uid macOS app that owns every terminal, at every check.
+    if app and (adopt or adopted) and not (local_mac(peer) and record.connection_state == 'connected'
+        and owner == app and not state.unowned) then
+      return false, adopt and 'client changed' or 'adopted app not ready', true
+    end
     if (discover and not app) or (owner and owner ~= app) then
       return false, 'waiting for local owner'
     end
-    return app
+    return app, peer, adopt
   end
 
   local function target_share(col, owner)
@@ -276,17 +327,37 @@ return function(rex, validate)
       if not discover and original and not fatal then return end
       return pause(unavailable, fatal)
     end
-    local app, why, changed = check_clients(state.owner)
-    if app == false then return pause(why, changed) end
+    local app, peer, adopt = check_clients(state, recovering)
+    if app == false then return pause(peer, adopt) end
+    if adopt or adopted then
+      -- The client ID alone cannot prove continuity. Require the saved ordered
+      -- topology and every confirmed ratio bit for bit (Rex round-trips the
+      -- doubles we write), again on any retry. Matching values still cannot
+      -- rule out an edit that was later undone exactly.
+      local same = geometry.restore(state.root, original, state.focus) and true
+      for id, ratio in pairs(applied) do
+        local split = state.index.splits[id]
+        if not split or split.ratio ~= ratio then same = false end
+      end
+      if not same then return 'fatal', 'relaunched app and layout changed' end
+      if adopt then
+        app_id, app_peer, adopted = app, peer, true
+        checkpoint()
+        log('adopted relaunched local app '..app)
+      end
+    end
     suspended = false
     if disable and not original then return end
     if recovering and not geometry.restore(state.root, original, state.focus) then
       return 'fatal', 'topology changed'
     end
     local released = {}
+    -- Recovery from disk compares bit for bit: Rex round-trips the doubles we
+    -- write, so any difference is someone else's edit, never ours to restore.
+    local tolerance = recovering and recovery and 0 or 1e-9
     for id, ratio in pairs(applied) do
       local split = state.index.splits[id]
-      if not state.index.column_of_split[id] or math.abs(split.ratio - ratio) > 1e-9 then
+      if not state.index.column_of_split[id] or math.abs(split.ratio - ratio) > tolerance then
         released[id] = true
         applied[id] = nil
         mark_manual(state.index, id)
@@ -308,7 +379,7 @@ return function(rex, validate)
       if columns[key] then retiring = key else columns[key] = true end
     end
     if columns and not next(columns) then return 'empty', 'selected stack changed' end
-    if reflow and (retiring or not selected[reflow]) then return end
+    if reflow and retiring then return end
     local removing = not disable and retiring and state.index.by_id[retiring]
     local target = removing and retiring or (reflow and selected[reflow] or state.focus)
     local col = state.index.by_id[target]
@@ -318,7 +389,7 @@ return function(rex, validate)
       if not selected[reflow] or key ~= reflow or manual[key] or not heights[key] then return end
     elseif not disable and not removing and selected[key] == target then return end
     if not original then
-      original, layer_id, app_id = state.root, state.layer, app
+      original, layer_id, app_id, app_peer = state.root, state.layer, app, peer
     end
     local plan, measured
     if disable or removing then
@@ -347,9 +418,11 @@ return function(rex, validate)
         if reflow then seen = expected end
         return 'stale'
       end
-      local client, problem, replaced = check_clients(current.owner)
+      local client, problem, replaced = check_clients(current, false)
       if client == false then return pause(problem, replaced) end
       assert(current.owner == state.owner and current.focus == state.focus)
+      -- op.previous was copied from a live snapshot, not computed or decoded.
+      -- Any difference means someone else moved the divider: fail closed.
       assert(current.index.splits[op.split_id].ratio == op.previous, 'divider changed')
       if not reflow then selected[key] = nil end
       local result = assert(rex.session.resize_pane{session_id=sid, direction=op.direction,
@@ -396,7 +469,7 @@ return function(rex, validate)
         reason = reason..'; restore skipped: '..tostring(detail or result)
       end
     end
-    if recorded and not next(applied) and not args.recover then
+    if recorded and not next(applied) and not recovery then
       local removed, why = os.remove(args.journal)
       if not removed then code, reason = 1, 'recovery pending: '..tostring(why) end
     end
@@ -408,11 +481,12 @@ return function(rex, validate)
 
   -- Recovery is a one-shot operation. Do not register the normal handlers
   -- or allow an unsafe/malformed journal to fall through into a fresh enable.
-  if args.recover then
+  if recovery then
     rex.after(.001, function()
       local ok, err = pcall(function()
         local saved = journal.load(args)
-        original, layer_id, app_id = saved.original, saved.layer, saved.app
+        original, layer_id, app_id, app_peer = saved.original, saved.layer, saved.app, saved.peer
+        adopted = saved.adopted == true
         applied = saved.applied
         local result, why = update(true, nil, true)
         if result == 'stale' then result, why = update(true, nil, true) end
@@ -422,8 +496,15 @@ return function(rex, validate)
       if ok then finish(0, 'recovered '..writes..' confirmed dividers; kept other ratios')
       else
         local reason = tostring(err)
-        if reason == 'client changed' then
-          reason = 'a different Rex app is connected. To discard the saved layout, choose Parfocal: Status → Keep current layout, then Toggle Accordion again.'
+        local keep = ' To discard the saved layout, choose Parfocal: Status → Keep current layout, then Toggle Accordion again.'
+        if reason == 'client changed' and not app_peer then
+          reason = 'a different Rex app is connected, and this record predates app-relaunch recovery.'..keep
+        elseif reason == 'client changed' then
+          reason = 'a different Rex app is connected.'..keep
+        elseif reason == 'adopted app not ready' then
+          reason = 'the relaunched Rex app is not connected or does not own every pane. Toggle again once it settles.'..keep
+        elseif reason == 'relaunched app and layout changed' then
+          reason = 'the Rex app relaunched and the layout changed since the last confirmed resize.'..keep
         end
         finish(1, 'recovery blocked: '..reason)
       end
@@ -520,6 +601,8 @@ return function(rex, validate)
     for key in pairs(selected) do
       if key ~= unavailable then keys[#keys+1] = key end
     end
+    -- Stable order keeps writes, revisions and logs reproducible.
+    table.sort(keys)
     for _, key in ipairs(keys) do
       local result = run(false, key, true)
       if stopped then return end
@@ -577,9 +660,9 @@ return function(rex, validate)
       -- and a later invocation can publish another under the same name.
       local claimed = path..'.claimed'
       if os.rename(path, claimed) then
-        local queued = assert(io.open(claimed, 'r'))
-        request = assert(queued:read())
-        queued:close()
+        local file = assert(io.open(claimed, 'r'))
+        request = assert(file:read())
+        file:close()
         assert(os.remove(claimed))
         if pending then pending:cancel(); pending = nil end
         retries, retrying_reflow = 0, false

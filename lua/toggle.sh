@@ -4,7 +4,7 @@ set -eu
 umask 077
 cli=$1 root=$2 sid=$3 wid=$4
 [ -n "$sid" ] && [ -n "$wid" ] || { echo 'Missing session or window ID' >&2; exit 2; }
-case "$sid$wid" in *[!a-zA-Z0-9:-]*) exit 2;; esac
+case "$sid$wid" in *[!a-zA-Z0-9:-]*) echo 'Invalid session or window ID' >&2; exit 2;; esac
 base="$HOME/Library/Caches/parfocal"
 store="$HOME/Library/Application Support/parfocal"
 mkdir -p "$base" "$store"
@@ -77,7 +77,7 @@ column=
 case "${5-}" in
     column=*)
         column=${5#column=}
-        case "$column" in ''|*[!a-zA-Z0-9:-]*) exit 2;; esac
+        case "$column" in ''|*[!a-zA-Z0-9:-]*) echo 'Invalid column request' >&2; exit 2;; esac
         shift
         ;;
 esac
@@ -93,25 +93,32 @@ if "$busy"; then
         : > "$lock/stop"
     fi
     if [ -z "$column" ]; then exec 8>&-; fi
+    # Cleanup also takes the probe. Until we release it, only the listener
+    # can consume the request. unlink(2) races the listener's rename(2):
+    # exactly one succeeds, with no destination for either to trip over.
+    settle() {
+        if unlink "$lock/stop.column" 2>/dev/null; then
+            echo "Column request not confirmed; check Parfocal: Status" >&2
+            exit 1
+        elif ! [ -d "$lock" ] || ! [ -x "$lock" ] || [ -e "$lock/stop.column" ]; then
+            echo "Column request could not be withdrawn and may still run; check Parfocal: Status" >&2
+            exit 1
+        fi
+        exit 0 # The listener claimed it.
+    }
     if ! "$cli" --autostart=false do -s "$sid" -e 'assert(rex.session.view{})' >/dev/null; then
-        if [ -n "$column" ]; then rm -f "$lock/stop.column"; fi
-        exit 1
+        [ -n "$column" ] || exit 1
+        settle
     fi
     if [ -n "$column" ]; then
-        # Cleanup also takes the probe. Until we release it, only the listener
-        # can consume the request. Never call a disappearing runner success.
         n=0
         while [ -f "$lock/stop.column" ] && [ "$n" -lt 10 ]; do
             sleep .01
             n=$((n+1))
         done
-        if [ -f "$lock/stop.column" ]; then
-            rm -f "$lock/stop.column"
-            echo "Column request not confirmed; check Parfocal: Status" >&2
-            exit 1
-        fi
+        settle
     fi
-    exit
+    exit 0
 fi
 if [ -n "$column" ] && [ -f "$journal" ]; then
     echo "Tab recovery pending; use Toggle Accordion to restore or Status to keep the current layout" >&2
@@ -139,6 +146,7 @@ cleanup() {
 }
 trap cleanup EXIT
 generation=$(/usr/bin/uuidgen)
+uid=$(/usr/bin/id -u)
 recover=false
 if [ -f "$journal" ]; then recover=true; fi
 case "${5-}" in
@@ -152,7 +160,8 @@ fi
 exec 8>&-
 "$cli" --autostart=false do -s "$sid" "$root/accordion.lua" --fail-fast \
     "sid=$sid" "wid=$wid" discover=true "control=$lock/stop" \
-    "status=$lock.status" "wrapper=$$" "journal=$journal" "recover=$recover" "generation=$generation" "$@" \
+    "status=$lock.status" "wrapper=$$" "journal=$journal" "recover=$recover" "generation=$generation" \
+    "uid=$uid" "$@" \
     >"$lock.log" 2>&1 || {
         if "$recover" && [ -f "$lock.status" ] && grep -q '^Stopped: recovery blocked:' "$lock.status"; then
             head -n 1 "$lock.status" >&2

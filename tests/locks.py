@@ -20,7 +20,13 @@ with tempfile.TemporaryDirectory() as tmp:
     lock = home/'Library/Caches/parfocal/session-tab'
     cli = home/'fake-rex'
     cli.write_text('''#!/bin/sh
-case "$*" in *" -e "*) exit 0;; esac
+case "$*" in *" -e "*)
+    # A failed wake can still be followed by the listener's claim.
+    if [ "$WAKE" = claimed ]; then mv "$HOME/Library/Caches/parfocal/session-tab/stop.column" \
+        "$HOME/Library/Caches/parfocal/session-tab/stop.column.claimed"; fi
+    if [ -n "$WAKE" ]; then echo 'wake failed' >&2; exit 1; fi
+    exit 0;;
+esac
 if [ -n "$RECOVERY_FAILURE" ]; then
     for arg in "$@"; do
         case "$arg" in status=*) echo "Stopped: recovery blocked: $RECOVERY_FAILURE" > "${arg#status=}";; esac
@@ -84,6 +90,7 @@ while [ ! -f "$HOME/release" ]; do sleep .05; done
     try:
         wait(lambda: (home/'args').exists() and request[0] in (home/'args').read_text())
         assert request[1] in (home/'args').read_text().splitlines()
+        assert f'uid={os.getuid()}' in (home/'args').read_text().splitlines()
         pending = lock/'stop.column'
         pending.write_text('pending')
         duplicate = subprocess.run(cmd + request, env=env, capture_output=True, timeout=2)
@@ -92,10 +99,40 @@ while [ ! -f "$HOME/release" ]; do sleep .05; done
         sender = subprocess.Popen(cmd + ['column=8000003553:block:b'], env=env)
         wait(pending.exists)
         assert pending.read_text().strip() == '8000003553:block:b'
-        pending.unlink()  # Simulate acceptance by the listener.
+        pending.rename(lock/'stop.column.claimed')  # The listener's claim.
         assert sender.wait(timeout=2) == 0
+        (lock/'stop.column.claimed').unlink()
         lost = subprocess.run(cmd + request, env=env, capture_output=True, timeout=2)
         assert lost.returncode and not pending.exists() and not (lock/'stop').exists()
+        claimed = lock/'stop.column.claimed'
+        # Exactly one of the listener's claim and the sender's withdrawal wins.
+        # A claim is delivery, even after a failed wake; a withdrawal is not.
+        def send(request, **extra):
+            return subprocess.run(cmd + [request], capture_output=True, timeout=2, env=dict(env, **extra))
+        failed = send('column=8000003554:block:c', WAKE='lost')
+        assert failed.returncode and not pending.exists() and not claimed.exists()
+        late = send('column=8000003555:block:c', WAKE='claimed')
+        assert late.returncode == 0 and b'not confirmed' not in late.stderr, late.stderr
+        assert claimed.read_text().strip() == '8000003555:block:c' and not pending.exists()
+        claimed.unlink()
+        # The listener may claim the request just as the sender gives up.
+        shim = home/'bin'
+        shim.mkdir()
+        (shim/'unlink').write_text('''#!/bin/sh
+case "$1" in */stop.column) /bin/mv "$1" "$1.claimed";; esac
+exec /bin/unlink "$@"
+''')
+        (shim/'unlink').chmod(0o700)
+        path = f'{shim}:{os.environ["PATH"]}'
+        raced = send('column=8000003556:block:c', PATH=path)
+        assert raced.returncode == 0 and not raced.stderr, raced.stderr
+        assert claimed.read_text().strip() == '8000003556:block:c' and not pending.exists()
+        claimed.unlink()
+        # A withdrawal that fails leaves a live request: never call it delivered.
+        (shim/'unlink').write_text('#!/bin/sh\nexit 1\n')
+        stuck = send('column=8000003557:block:c', PATH=path)
+        assert stuck.returncode and b'may still run' in stuck.stderr and pending.exists()
+        pending.unlink()
         assert len(starts.read_text().split()) == 3
         (home/'release').touch()
         assert proc.wait(timeout=2) == 0 and not lock.exists()
@@ -103,7 +140,7 @@ while [ ! -f "$HOME/release" ]; do sleep .05; done
         if proc.poll() is None:
             os.killpg(proc.pid, signal.SIGKILL)
             proc.wait()
-    print('PASS: column mode, one listener, queued request and tab-mode exclusion')
+    print('PASS: column mode, one listener, queued request, claim races, failed wake and withdrawal, and tab-mode exclusion')
     journal = home/'Library/Application Support/parfocal/session-tab.json'
     first = '{"generation":"one","applied":{}}'
     second = '{"generation":"two","applied":{}}'

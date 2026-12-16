@@ -12,6 +12,7 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - Run the non-UI checks together with `sh tests/check.sh`.
 - Toggle the focused column independently of other stacks. The tab toggle
   stops all selected columns. Changing a stack’s topology clears its selection.
+- A contributor guide with the code map, safety invariants and checks.
 
 ### Fixed
 
@@ -27,6 +28,17 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   and offer **Keep current layout**.
 - Reflow healthy columns after the focused stack runs out of size retries,
   without waiting for another window resize.
+- Recover after the Mac app relaunches. Recovery adopts the new app only if it
+  is the sole connected local macOS app for the same user, owns the terminals,
+  and the old app is gone, and only if the saved topology and confirmed ratios
+  still match exactly. Recovery records now store the app's peer. Records from
+  before this change still need **Keep current layout** after a relaunch.
+- Confirm a focused-column request the listener claims just as the sender
+  gives up, instead of reporting it as unconfirmed. Report a request that
+  could not be withdrawn. When a request to a running listener times out,
+  say it is still pending instead of showing Status as if it were delivered.
+  Explain rejected IDs.
+- Refuse a non-boolean `recover` argument instead of treating it as true.
 
 ### Removed
 
