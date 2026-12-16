@@ -158,7 +158,7 @@ exec /bin/unlink "$@"
     for invalid in ('', token):
         result = subprocess.run(cmd + ['keep', invalid], env=env, capture_output=True, timeout=2)
         assert result.returncode and journal.read_text() == second
-    assert status().startswith('Stopped: recovery pending')
+    assert status().startswith('Stopped: recovery blocked; see details')
     subprocess.run(cmd + ['keep', status().splitlines()[2]], env=env, check=True, timeout=2)
     assert not journal.exists() and status().startswith('Stopped: kept current layout')
     # A legacy directory is never safe to take over, even with a free guard.

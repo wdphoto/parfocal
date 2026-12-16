@@ -8,7 +8,7 @@ import tempfile
 import textwrap
 from pathlib import Path
 
-from cold_start import cold_actions
+from cold_start import cold_actions, cold_inventory
 
 
 def check(path, count, diagnostic=''):
@@ -50,11 +50,17 @@ with tempfile.TemporaryDirectory(prefix='pf install ') as tmp:
     module = base/'parfocal'
     guide = (repo/'INSTALL.md').read_text()
     link_check = textwrap.dedent(guide.split("<<'PY'\n")[1].split('\n   PY')[0])
-    snippet = guide.split('```lua\n')[1].split('```')[0]
+    snippet = next(block.split('```')[0] for block in guide.split('```lua\n')[1:]
+                   if 'BEGIN Parfocal' in block)
     snippet = snippet.replace("'/absolute/config/parfocal'", json.dumps(str(module)))
     snippet = snippet.replace("'/absolute/bin/rex'", json.dumps(cli))
-    unrelated = 'rex.action{name="existing", title="Existing", run=function() end}\n'
+    unrelated = ('rex.action{name="existing", title="Existing", run=function() end}\n'
+                 'rex.bind("alt+cmd+9", "existing")\n')
     healthy = {'parfocal_toggle', 'parfocal_toggle_column', 'parfocal_status'}
+    unrelated_bindings = {(('alt+cmd+9',), 'existing')}
+    optional = next((line.strip() for line in guide.splitlines()
+                     if line.strip().startswith('rex.bind(') and 'parfocal_toggle' in line), None)
+    optional_binding = {(('shift+cmd+f',), 'parfocal_toggle')}
     init.write_text('')
     for conflict in ('file', 'directory', 'dangling'):
         if conflict == 'file':
@@ -72,12 +78,27 @@ with tempfile.TemporaryDirectory(prefix='pf install ') as tmp:
         init.write_text(original)
         count = int(bool(original))
         check(init, count)
+        baseline_bindings = unrelated_bindings if original else set()
+        assert cold_inventory(cli, init) == ({'existing'} if original else set(), baseline_bindings)
         link(repo/'lua')
         init.write_text(snippet + original)
         link(repo/'lua')  # exact existing link: no second registration
         assert init.read_text() == snippet + original
         check(init, count + len(healthy))
         assert cold_actions(cli, init) == healthy | ({'existing'} if original else set())
+        assert cold_inventory(cli, init) == (
+            healthy | ({'existing'} if original else set()), baseline_bindings)
+        if original and optional:
+            # The documented optional binding is user-owned and added only
+            # after the three actions register, with no other key changes.
+            installed = init.read_text()
+            init.write_text(installed + optional + '\n')
+            check(init, len(healthy) + 1)
+            assert cold_inventory(cli, init) == (
+                healthy | {'existing'}, baseline_bindings | optional_binding)
+            init.write_text(installed)
+            assert cold_inventory(cli, init) == (
+                healthy | {'existing'}, baseline_bindings)
         if original:
             module.unlink()
             # The unrelated action is deliberately registered AFTER Parfocal.

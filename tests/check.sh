@@ -27,5 +27,9 @@ if need python3; then
     unset PYTHONOPTIMIZE
     check 'window ownership' python3 -B tests/window-safety.py
     if need /usr/bin/lockf; then check 'Mac locks' python3 -B tests/locks.py; fi
+    if need rex; then
+        check 'installer' python3 -B tests/installer.py
+        check 'install config' python3 -B tests/install.py --working-tree
+    fi
 fi
 exit "$failed"

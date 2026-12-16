@@ -1,10 +1,12 @@
 # Parfocal
 
-A terminal focus accordion thing for Rex. I will make this usable soon.
+A block focus accordion thing for Rex.
 
 ## Get started
 
 1. [Set up Parfocal](INSTALL.md) and stack two terminals vertically in a tab.
+   The install guide includes one optional example shortcut; none is installed
+   by default.
 2. Open the command palette and run **Parfocal: Toggle Accordion**.
 3. Switch panes to expand them. Drag a divider to set that column’s preferred height.
 
@@ -15,7 +17,7 @@ restore it and stop managing it.
 
 Run **Toggle Accordion** to stop the entire tab. Keep the tab active and unzoomed so Parfocal can restore the dividers it still controls. Manual edits take precedence.
 
-If resizing pauses, run **Parfocal: Status**. If it shows **recovery pending**, toggle once to attempt a restore or choose **Keep current layout** to leave the dividers as they are.
+If resizing pauses, run **Parfocal: Status**. Follow its retry guidance: wait about a minute for an old relaunched client to drop, or end the other app’s sharing if one is still connected. If it reports **recovery blocked**, toggle once to attempt a restore or choose **Keep current layout** to leave the dividers as they are. Status is non-resizing, not filesystem-read-only; its timestamp and reasons are the last observation.
 
 After the Rex app relaunches, wait about a minute for Rex to drop the old
 connection, then toggle from that tab. The restore works only if the saved

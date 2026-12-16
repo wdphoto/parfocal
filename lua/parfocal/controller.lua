@@ -73,7 +73,7 @@ return function(rex, validate)
     if not args.status then return end
     local message = state..': '..tostring(reason):gsub('%c', ' '):sub(1,300)
     if message == last_status then return end
-    files.replace(args.status, message..'\n'..os.date('%Y-%m-%d %H:%M:%S')
+    files.replace(args.status, message..'\nlast observed '..os.date('%Y-%m-%d %H:%M:%S')
       ..' | revision '..tostring(seen)..' | wrapper pid '..tostring(args.wrapper)..'\n')
     last_status = message
   end
@@ -141,14 +141,16 @@ return function(rex, validate)
     return uid ~= nil and type(peer) == 'table' and peer.kind == 'peer' and peer.transport == 'unix'
       and peer.uid == uid and peer.platform == 'macos'
   end
-  -- Unknown counts as connected: adoption fails closed if the list is unavailable.
-  local function connected_anywhere(id)
+  -- Unknown counts as present: adoption fails closed if the list is unavailable.
+  local function connection_state(id)
     local ok, result = pcall(rex.call, 'client.list', {})
-    if not ok or type(result) ~= 'table' or type(result.clients) ~= 'table' then return true end
+    if not ok or type(result) ~= 'table' or type(result.clients) ~= 'table' then return 'unknown' end
     for _, c in ipairs(result.clients) do
-      if c.client_id == id and c.connection_state ~= 'disconnected' then return true end
+      if c.client_id == id and c.connection_state ~= 'disconnected' then
+        return c.connection_state == 'connected' and 'connected' or 'lost'
+      end
     end
-    return false
+    return 'absent'
   end
 
   -- Success returns app, peer, adopt. Failure returns false, reason, fatal.
@@ -157,26 +159,49 @@ return function(rex, validate)
     local owner = state.owner
     local result = assert(rex.session.list_clients{session_id=sid})
     local app, peer, record
+    local apps, other_app = {}, false
     for _, c in ipairs(result.clients or {}) do
       local kind = c.info and c.info.kind
       if kind ~= 'cli' then
-        if kind ~= 'app' or app then return false, 'shared session' end
-        app, peer, record = assert(c.client_id), peer_of(c), c
+        if kind == 'app' then
+          apps[#apps + 1] = c
+        else
+          other_app = true
+        end
       end
+    end
+    if other_app or #apps > 1 then
+      if other_app then return false, 'shared other client' end
+      local connected = 0
+      for _, c in ipairs(apps) do
+        if c.connection_state == 'connected' then connected = connected + 1 end
+      end
+      return false, connected > 1 and 'shared session active' or 'shared session'
+    end
+    if #apps == 1 then
+      app, peer, record = assert(apps[1].client_id), peer_of(apps[1]), apps[1]
     end
     local adopt = original and app and app ~= app_id and true or false
     -- A relaunched Mac app gets a new client ID. Only the first check of a
     -- one-shot recovery may propose it, the recorded binding must have been
     -- local the same way, and the old ID must be gone from the server.
-    if adopt and not (may_adopt and recovery and local_mac(app_peer)
-        and not connected_anywhere(app_id)) then
+    if adopt and not (may_adopt and recovery and local_mac(app_peer)) then
       return false, 'client changed', true
+    end
+    if adopt then
+      local old = connection_state(app_id)
+      if old == 'connected' then return false, 'old app still connected', true end
+      if old == 'lost' then return false, 'old app still listed', true end
+      if old == 'unknown' then return false, 'client list unavailable', true end
     end
     -- Proposed or already adopted, the app must stay the sole, connected,
     -- local same-uid macOS app that owns every terminal, at every check.
-    if app and (adopt or adopted) and not (local_mac(peer) and record.connection_state == 'connected'
-        and owner == app and not state.unowned) then
-      return false, adopt and 'client changed' or 'adopted app not ready', true
+    if app and (adopt or adopted) then
+      if not local_mac(peer) then return false, 'client changed', true end
+      if not (record.connection_state == 'connected' and owner == app
+          and not state.unowned) then
+        return false, 'adopted app not ready', true
+      end
     end
     if (discover and not app) or (owner and owner ~= app) then
       return false, 'waiting for local owner'
@@ -497,16 +522,45 @@ return function(rex, validate)
       else
         local reason = tostring(err)
         local keep = ' To discard the saved layout, choose Parfocal: Status → Keep current layout, then Toggle Accordion again.'
-        if reason == 'client changed' and not app_peer then
-          reason = 'a different Rex app is connected, and this record predates app-relaunch recovery.'..keep
-        elseif reason == 'client changed' then
-          reason = 'a different Rex app is connected.'..keep
+        local category, detail
+        if reason == 'shared session' then
+          category = 'recovery retryable'
+          detail = 'last observed: another app client is still listed for this session. Wait about a minute for a relaunched app to drop its old client, then toggle again from this tab.'
+        elseif reason == 'shared session active' then
+          category = 'recovery retryable'
+          detail = 'last observed: another Rex app is still connected to this session. End sharing there, then toggle again from this tab.'
+        elseif reason == 'shared other client' then
+          category = 'recovery retryable'
+          detail = 'last observed: another client is still listed for this session. Close or disconnect it, then toggle again from this tab.'
+        elseif reason == 'old app still listed' then
+          category = 'recovery retryable'
+          detail = 'last observed: the old Rex app client is still listed for this session. Wait about a minute for it to drop, then toggle again from this tab.'
+        elseif reason == 'old app still connected' then
+          category = 'recovery retryable'
+          detail = 'last observed: the old Rex app client is still connected for this session. Disconnect it or quit that app, then toggle again from this tab.'
         elseif reason == 'adopted app not ready' then
-          reason = 'the relaunched Rex app is not connected or does not own every pane. Toggle again once it settles.'..keep
+          category = 'recovery retryable'
+          detail = 'last observed: the relaunched Rex app is not connected or does not own every pane. Toggle again once it settles.'
+        elseif reason == 'waiting for local owner' then
+          category = 'recovery retryable'
+          detail = 'last observed: no local Rex app owns this tab yet. Toggle again once it settles.'
+        elseif reason == 'client changed' and not app_peer then
+          category = 'recovery blocked'
+          detail = 'last observed: a different Rex app is connected, and this record predates app-relaunch recovery.'..keep
+        elseif reason == 'client changed' then
+          category = 'recovery blocked'
+          detail = 'last observed: a different Rex app is connected.'..keep
+        elseif reason == 'client list unavailable' then
+          category = 'recovery retryable'
+          detail = 'last observed: could not check the Rex client list. Toggle again once the server responds.'
         elseif reason == 'relaunched app and layout changed' then
-          reason = 'the Rex app relaunched and the layout changed since the last confirmed resize.'..keep
+          category = 'recovery blocked'
+          detail = 'last observed: the saved layout and confirmed ratios no longer match.'..keep
+        else
+          category = 'recovery blocked'
+          detail = 'last observed: '..reason..'.'..keep
         end
-        finish(1, 'recovery blocked: '..reason)
+        finish(1, category..': '..detail)
       end
     end)
     return

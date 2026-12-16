@@ -53,12 +53,29 @@ if [ "${5-}" = status ]; then
         if [ -f "$lock.status" ]; then head -n 2 "$lock.status"
         else echo "Starting: waiting for controller"; fi
     elif [ -f "$journal" ]; then
-        if [ -f "$lock.status" ] && grep -Eq '^Stopped: recovery (blocked|pending):' "$lock.status"; then
-            echo "Stopped: recovery pending; see details"
-            head -n 1 "$lock.status"
+        if [ -f "$lock.status" ]; then
+            first=$(head -n 1 "$lock.status")
+            case "$first" in
+                *'recovery retryable'*)
+                    echo "Stopped: recovery retryable; see details"
+                    printf '%s\n' "$first"
+                    ;;
+                *'recovery blocked'*)
+                    echo "Stopped: recovery blocked; see details"
+                    printf '%s\n' "$first"
+                    ;;
+                Stopped:*)
+                    echo "Stopped: recovery pending; see details"
+                    printf '%s\n' "$first"
+                    ;;
+                *)
+                    echo "Stopped: recovery pending; unexpected exit"
+                    echo "Last observed: $first"
+                    ;;
+            esac
         else
             echo "Stopped: recovery pending; toggle to restore"
-            if [ -f "$lock.status" ]; then head -n 1 "$lock.status"; else echo; fi
+            echo
         fi
         # Still report pending recovery if Keep cannot be offered safely.
         if digest=$(/usr/bin/openssl dgst -sha256 < "$journal"); then
@@ -163,7 +180,7 @@ exec 8>&-
     "status=$lock.status" "wrapper=$$" "journal=$journal" "recover=$recover" "generation=$generation" \
     "uid=$uid" "$@" \
     >"$lock.log" 2>&1 || {
-        if "$recover" && [ -f "$lock.status" ] && grep -q '^Stopped: recovery blocked:' "$lock.status"; then
+        if "$recover" && [ -f "$lock.status" ] && grep -Eq '^Stopped: recovery (blocked|retryable):' "$lock.status"; then
             head -n 1 "$lock.status" >&2
         else
             tail -n 6 "$lock.log" >&2

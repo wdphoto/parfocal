@@ -333,7 +333,10 @@ print('PASS: distinct layer pauses and minimized float support')
 
 local path=os.tmpname()
 fake.args.journal, fake.args.recover, fake.args.generation=path,true,'new'
-local function recover(change, why)
+local keep = ' To discard the saved layout, choose Parfocal: Status → Keep current layout, then Toggle Accordion again.'
+local function blocked(detail) return 'Stopped: recovery blocked: last observed: '..detail..keep end
+local function retryable(detail) return 'Stopped: recovery retryable: last observed: '..detail end
+local function recover(change, expected)
   stopped, focus, ratio, writes = nil,'a',.63,{}
   local record={version=1,session='test',window='tab',app='mac',layer='l',generation='old',
     original=view().windows[1].layers[1].layout,applied={[split_id]=.8}}
@@ -342,23 +345,23 @@ local function recover(change, why)
   local data=assert(rex.json.encode(record))
   journal.replace(path,data)
   start(); drain()
-  if why then
-    assert(stopped==1 and #writes==0 and ratio==.8,why)
+  if expected then
+    assert(stopped==1 and #writes==0 and ratio==.8,expected)
     local f=assert(io.open(path)); assert(f:read('*a')==data); f:close()
-    expect_status('Stopped: recovery blocked: '..why)
+    expect_status(expected)
   else
     assert(stopped==0 and #writes==1 and ratio==.63 and not io.open(path))
   end
 end
-recover(function(r) r.original=nil end,'invalid original')
-recover(function(r) r.original.split.ratio=1 end,'invalid original')
-recover(function(r) r.applied=nil end,'missing or invalid applied')
-recover(function(r) r.applied='bad' end,'missing or invalid applied')
-recover(function(r) r.applied[split_id]=0 end,'invalid applied divider ratio')
-recover(function(r) r.applied.unknown=.4 end,'unknown applied divider')
-recover(function(r) r.layer='' end,'missing or empty layer')
-recover(function(r) r.app='' end,'missing or empty app')
-recover(function(r) r.app='other' end,'a different Rex app is connected, and this record predates app-relaunch recovery. To discard the saved layout, choose Parfocal: Status → Keep current layout, then Toggle Accordion again.')
+recover(function(r) r.original=nil end,blocked('invalid original layout or divider ratio.'))
+recover(function(r) r.original.split.ratio=1 end,blocked('invalid original layout or divider ratio.'))
+recover(function(r) r.applied=nil end,blocked('missing or invalid applied divider map.'))
+recover(function(r) r.applied='bad' end,blocked('missing or invalid applied divider map.'))
+recover(function(r) r.applied[split_id]=0 end,blocked('invalid applied divider ratio.'))
+recover(function(r) r.applied.unknown=.4 end,blocked('unknown applied divider.'))
+recover(function(r) r.layer='' end,blocked('missing or empty layer binding.'))
+recover(function(r) r.app='' end,blocked('missing or empty app binding.'))
+recover(function(r) r.app='other' end,blocked('a different Rex app is connected, and this record predates app-relaunch recovery.'))
 recover(function() end)
 do
   stopped, focus, writes = nil, 'a', {}
@@ -388,10 +391,16 @@ print('PASS: invalid journals preserved, app change explained, previous generati
 -- A relaunched Mac app has a new client ID. Recovery may adopt it only as the
 -- sole connected local same-uid macOS app that owns the terminals, from a
 -- record whose own peer was local, with the old ID gone and every ratio exact.
-local other = 'a different Rex app is connected.'
-local legacy = 'a different Rex app is connected, and this record predates app-relaunch recovery.'
-local moved = 'the Rex app relaunched and the layout changed since the last confirmed resize.'
-local notready = 'the relaunched Rex app is not connected or does not own every pane. Toggle again once it settles.'
+local other = blocked('a different Rex app is connected.')
+local legacy = blocked('a different Rex app is connected, and this record predates app-relaunch recovery.')
+local moved = blocked('the saved layout and confirmed ratios no longer match.')
+local notready = retryable('the relaunched Rex app is not connected or does not own every pane. Toggle again once it settles.')
+local shared = retryable('another app client is still listed for this session. Wait about a minute for a relaunched app to drop its old client, then toggle again from this tab.')
+local shared_active = retryable('another Rex app is still connected to this session. End sharing there, then toggle again from this tab.')
+local shared_other = retryable('another client is still listed for this session. Close or disconnect it, then toggle again from this tab.')
+local oldlisted = retryable('the old Rex app client is still listed for this session. Wait about a minute for it to drop, then toggle again from this tab.')
+local oldconnected = retryable('the old Rex app client is still connected for this session. Disconnect it or quit that app, then toggle again from this tab.')
+local unconfirmed = retryable('could not check the Rex client list. Toggle again once the server responds.')
 local unix = {kind='peer', transport='unix', uid=501, platform='macos'}
 local server_clients
 fake.call = function(method)
@@ -406,6 +415,7 @@ local function adoption(case)
   app.info.platform = case.platform or 'macos'
   server_clients = {{client_id='relaunched', connection_state='connected'}}
   if case.old_connected then server_clients[2] = {client_id='mac', connection_state='connected'} end
+  if case.old_lost then server_clients[2] = {client_id='mac', connection_state='lost'} end
   local record = case.record or {version=1, session='test', window='tab', app='mac', layer='l',
     generation='old', peer=case.peer == nil and unix or case.peer or nil,
     original=view().windows[1].layers[1].layout, applied={[split_id]=.8}}
@@ -435,7 +445,20 @@ local function adoption(case)
       if not fired then fired = true; case.at_preflight() end
     end
   end
+  if case.shared == 'ordered' then
+    clients[1] = {client_id='mac', info={kind='app'}, connection_state='lost'}
+    clients[3] = app
+  elseif case.shared == 'other' then
+    clients[3] = {client_id='guest', info={kind='editor'}}
+  elseif case.shared then
+    clients[3] = {client_id='old', info={kind='app'},
+      connection_state=case.shared == 'active' and 'connected' or 'lost'}
+  end
+  local saved_call = fake.call
+  if case.list_unavailable then fake.call = function() error('client.list unavailable') end end
   start(); drain()
+  if case.shared then clients[1], clients[3] = app, nil end
+  fake.call = saved_call
   fake.session.resize_pane, journal.save = resize, save
   if case.why then
     assert(stopped == 1 and attempts == (case.retry_edit and 1 or 0) and #writes == 0, case[1])
@@ -446,7 +469,7 @@ local function adoption(case)
     else
       local f = assert(io.open(path)); assert(f:read('*a') == data, case[1]); f:close()
     end
-    expect_status('Stopped: recovery blocked: '..case.why)
+    expect_status(case.why)
   else
     assert(stopped == 0 and attempts == 1 and #writes == 1 and ratio == .63 and not io.open(path), case[1])
   end
@@ -463,7 +486,7 @@ local function adoption(case)
     local kept = journal.load(fake.args)
     assert(kept.adopted == true and kept.app == 'relaunched' and kept.peer.uid == 501
       and kept.peer.transport == 'unix' and kept.applied[split_id] == .8, case[1])
-    expect_status('Stopped: recovery blocked: '..case.again)
+    expect_status(case.again)
   end
   app.client_id, app.connection_state, unowned = 'relaunched', 'connected', false
   if case.again and case.at_preflight then
@@ -480,18 +503,24 @@ for _, case in ipairs({
     {'sub-epsilon edit', live=.8000000005, why=moved},
     {'other uid', uid=502, why=other}, {'no wrapper uid', uid=false, why=other},
     {'tcp app', transport='tcp', why=other}, {'iOS app', platform='ios', why=other},
-    {'lost candidate', state='lost', why=other}, {'unowned terminals', unowned='none', why=other},
-    {'partially unowned terminals', unowned='partial', why=other},
-    {'terminals still owned by the old app', unowned='stale', why=other},
+    {'lost candidate', state='lost', why=notready}, {'unowned terminals', unowned='none', why=notready},
+    {'old app client still listed', shared=true, why=shared},
+    {'another app still connected', shared='active', why=shared_active},
+    {'lost app listed before connected app', shared='ordered', why=shared},
+    {'another non-app client is listed', shared='other', why=shared_other},
+    {'partially unowned terminals', unowned='partial', why=notready},
+    {'terminals still owned by the old app', unowned='stale', why=notready},
     {'reordered children, same split ID', swapped=true, why=moved},
-    {'old app still connected', old_connected=true, why=other},
+    {'old app still connected', old_connected=true, why=oldconnected},
+    {'old app list unavailable', list_unavailable=true, why=unconfirmed},
+    {'old app lost but still listed', old_lost=true, why=oldlisted},
     {'candidate swapped at write preflight', at_preflight=function() app.client_id = 'impostor' end, why=other},
     {'adopted app lost at write preflight', at_preflight=function() app.connection_state = 'lost' end,
       why=notready, again=notready},
     {'adopted app disowns a pane at preflight', at_preflight=function() unowned = 'partial' end,
       why=notready, again=notready},
     {'sub-epsilon edit before a stale retry', retry_edit=true, why=moved, again=moved},
-    {'checkpoint fails', save_fails=true, why='disk full'},
+    {'checkpoint fails', save_fails=true, why=blocked('disk full.')},
     {'remote recorded peer', peer={kind='peer', transport='tcp', uid=501, platform='macos'}, why=other},
     {'foreign recorded peer', peer={kind='peer', transport='unix', uid=0, platform='macos'}, why=other}}) do
   adoption(case)

@@ -1,9 +1,71 @@
 # Persistent Parfocal on a local Mac
 
 Use one local Rex Mac app and a local CLI/server. No remote servers, login service, automatic updates
-or startup toggle. This manual workflow needs no installer.
+or startup toggle.
 
-## Install or repair
+## Quick install and uninstall (macOS)
+
+From a reviewed, pinned checkout (for example `~/Code/parfocal`), run:
+
+```sh
+sh install.sh install --dry-run   # show the config diff and link action
+sh install.sh install             # ask before changing files
+sh install.sh uninstall --dry-run
+sh install.sh uninstall
+```
+
+The helper edits only the server's effective `init.lua` and the sibling
+`parfocal` symlink. It validates a staged copy with the same `rex` binary,
+checks the exact action inventory, effective key bindings and binding count
+against the unrelated baseline, keeps a backup of any config it changes, and
+rolls back on a failed check. To roll back an applied change, run the helper's
+`uninstall` command or restore the `.before-parfocal.*` backup and remove the
+linked module as in the manual guide. It never reloads config, starts or
+reloads the account's server, creates a login service, downloads anything, or
+touches running controllers or recovery records. To inspect the bindings Rex
+actually registers, uninstall briefly runs a temporary private server with its
+own socket and state directory; this does not open windows or contact the
+account's running server. A `--dry-run` previews the text diff and link action
+without loading the config; Rex validation and keymap checks run only after
+confirmation (or `--yes`) and before any file is written. If install reuses an
+existing correct module link, uninstall removes the config block but leaves
+that user-owned link in place.
+
+Pass `--yes` to apply without prompting in a non-interactive shell. It uses
+`rex` from `PATH` and this checkout's `lua/` directory by default; override
+with `--rex`, `--source`, `--config`, or `--dry-run`. A palette-only install
+adds no binding. Before updating or uninstalling, toggle Parfocal off in every
+managed tab and resolve pending recovery; reloading config does not stop a
+running listener. When ready, reload explicitly with
+`rex --autostart=false config reload` and verify actions and keymap.
+
+### Optional shortcut (example only)
+
+Palette-only setup registers exactly `parfocal_toggle`,
+`parfocal_toggle_column` and `parfocal_status` with no `parfocal_load_error`
+and adds no binding. First verify those actions in `rex --autostart=false
+actions`. If you want a direct key, add one user-owned line to `init.lua` (or
+a `require`d user module) after the guarded block:
+
+```lua
+-- Optional example, not a universal recommendation; add after the actions load.
+rex.bind("shift+cmd+f", "parfocal_toggle")
+```
+
+`shift+cmd+f` is only an example. Check `rex keymap` and the app's Settings →
+Keyboard Shortcuts: app Settings overrides beat `init.lua`, and menu
+equivalents may be invisible to `rex keymap`. Rex consumes a bound chord before
+the focused terminal app, and a sequence steals its prefix. If the chord
+conflicts or dispatch is unreliable, choose another chord or stay palette-only.
+Keep key ownership in your config, outside the managed block. If you add this
+binding, the quick helper preserves it on reinstall and refuses uninstall until
+you remove the line yourself.
+
+This supports one local macOS setup and needs Python 3 (already used by the
+manual link check). Keep the [manual guide](#manual-install-or-repair), for repair,
+rollback, or a detailed audit.
+
+## Manual install or repair
 
 1. Check `rex version`, `rex --autostart=false whoami --json` and
    `rex --autostart=false keymap`. Record the server's config path, bindings
@@ -48,7 +110,8 @@ or startup toggle. This manual workflow needs no installer.
 4. In a draft copy of the config, search for `parfocal`, `action.lua` and
    existing imports. Keep exactly one block. If already identical, skip editing.
    Replace only the legacy Parfocal `dofile` or bare `require` registration;
-   stop on ambiguous or duplicate entries. Preserve any reviewed options.
+   stop on ambiguous or duplicate entries. Preserve any reviewed options and
+   any optional user-owned `rex.bind` line outside the block.
    Substitute the absolute link printed above and the absolute executable from
    `command -v rex` (prefer the stable Current path, not a numbered version).
    Keep the guard **in the config**, not inside the checkout it protects.
@@ -116,6 +179,14 @@ even if some Parfocal names are present.
 
 ## Update or uninstall
 
+For the quick path, use `sh install.sh uninstall` as described above. Before
+any update or uninstall, toggle off in every managed tab while active,
+unzoomed, unshared and tiled. Resolve pending recovery before changing code.
+Reloading does not stop a runner. Never delete guards or recovery records to
+force an update.
+
+The manual update, rollback and removal steps remain:
+
 Toggle off in every managed tab while active, unzoomed, unshared and tiled.
 Resolve pending recovery before changing code. Reloading does not stop a
 runner. Never delete guards or recovery records to force an update.
@@ -134,5 +205,8 @@ runner. Never delete guards or recovery records to force an update.
   its exact target. Leave the checkout, unrelated files and runtime data alone.
   Already absent means done. Stop on unexpected paths or local edits.
 
-`python3 -B tests/install.py --working-tree` exercises temporary configs and
-private foreground servers, not the running app. Omit the flag to test HEAD.
+`python3 -B tests/install.py --working-tree` exercises the manual config path
+with temporary configs and private foreground servers, not the running app.
+Omit the flag to test HEAD. `python3 -B tests/installer.py` exercises the
+quick helper in temporary configs; both it and the manual install test run as
+part of `sh tests/check.sh`.

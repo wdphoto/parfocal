@@ -10,14 +10,21 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 ### Added
 
 - Run the non-UI checks together with `sh tests/check.sh`.
+- Add a reversible macOS `install.sh` install/uninstall helper that previews
+  without loading the config, validates a staged config, compares exact
+  actions and ordered bindings, backs up config and rolls back on failure
+  without reloading Rex or touching running controllers. It preserves
+  user-owned bindings and pre-existing module links.
 - Toggle the focused column independently of other stacks. The tab toggle
   stops all selected columns. Changing a stack’s topology clears its selection.
 - A contributor guide with the code map, safety invariants and checks.
 
 ### Fixed
 
-- Explain changed app identities, invalid recovery fields and unsupported
-  layers. Reject empty targets before starting a listener.
+- Distinguish retryable recovery waits from blocked recovery, label stored
+  reasons as last observed, and keep the Status picker non-resizing. Explain
+  changed app identities, invalid recovery fields and unsupported layers.
+  Reject empty targets before starting a listener.
 - Verify the session and physical window in visible tests and refuse stale
   recording targets. Setup and teardown now prompt for an explicit handoff.
 - Retire satisfied divider claims on a verified stop. Preserve unknown lock

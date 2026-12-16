@@ -7,7 +7,7 @@ import tempfile
 import time
 
 
-def cold_actions(cli, config):
+def cold_inventory(cli, config, *, require_keymap=True):
     # Short path for macOS Unix sockets. No inherited Rex connection or session.
     with tempfile.TemporaryDirectory(dir='/tmp', prefix='pf-') as home:
         endpoint = 'unix://' + home + '/rex.sock'
@@ -26,8 +26,21 @@ def cold_actions(cli, config):
                         info = sp.run(cmd + ['whoami', '--json'], env=env, capture_output=True)
                         if info.returncode == 0:
                             assert json.loads(info.stdout)['pid'] == server.pid
-                            data = sp.check_output(cmd + ['actions', '--json'], env=env)
-                            return {a['name'] for a in json.loads(data)['actions'] if a['kind'] == 'lua'}
+                            data = json.loads(sp.check_output(cmd + ['actions', '--json'], env=env))
+                            actions = {a['name'] for a in data['actions'] if a['kind'] == 'lua'}
+                            if not require_keymap:
+                                return actions, None
+                            keymap = sp.run(cmd + ['keymap', '--json'], env=env,
+                                            capture_output=True, text=True)
+                            if keymap.returncode != 0:
+                                raise RuntimeError(
+                                    'keymap --json failed: ' + (keymap.stderr or keymap.stdout))
+                            data = json.loads(keymap.stdout)
+                            bindings = {
+                                (tuple(b['keys']), b['action'])
+                                for b in data.get('bindings', [])
+                            }
+                            return actions, bindings
                     time.sleep(.05)
                 log.seek(0)
                 raise RuntimeError(log.read().decode(errors='replace')[-1200:])
@@ -40,3 +53,7 @@ def cold_actions(cli, config):
                         server.kill()
                         server.wait()
                         raise
+
+
+def cold_actions(cli, config):
+    return cold_inventory(cli, config, require_keymap=False)[0]
