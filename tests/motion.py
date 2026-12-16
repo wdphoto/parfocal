@@ -13,6 +13,22 @@ from workloads import visible
 RECORDER_SOURCE = Path(__file__).resolve().parents[1] / 'demo' / 'record.swift'
 
 
+def capture_env(work, recorder, label, expected=None):
+    # Discovery must not inherit an old same-process window ID. Ask AX and
+    # the optional recorder independently before allowing a pinned capture.
+    env = os.environ.copy()
+    env.pop('PARFOCAL_WINDOW', None)
+    env.pop('PARFOCAL_DRAG', None)
+    def identify(helper):
+        return sp.check_output([helper,label,'id'],env=env,text=True,timeout=8).strip()
+    native = identify(work/'window')
+    if not native.isdecimal() or int(native) <= 0 or native != identify(recorder):
+        raise RuntimeError('Recorder and accessibility window IDs disagree')
+    if expected is not None and native != expected:
+        raise RuntimeError('Recording window changed')
+    return dict(env, PARFOCAL_WINDOW=native)
+
+
 def exercise(sid, work, label):
     def style():
         return sp.check_output(['defaults','read','com.superlogical.rex','Workspace.animationStyle'],text=True).strip()
@@ -32,7 +48,7 @@ def exercise(sid, work, label):
 
     recorder = work/'record'
     sp.run(['swiftc','-parse-as-library',RECORDER_SOURCE,'-o',recorder],check=True)
-    native = sp.check_output([recorder,label,'id'],text=True).strip()
+    native = capture_env(work, recorder, label)['PARFOCAL_WINDOW']
     flags = ['-s',sid,'--cwd',str(work),'--shell=none']
     paint = '''import signal,time
 from pathlib import Path
@@ -54,7 +70,7 @@ time.sleep(90)'''
             time.sleep(.75)
             raw = work/(name+'.mov')
             before = len((work/'signals').read_text().splitlines())
-            with sp.Popen([recorder,label,raw],env=dict(os.environ,PARFOCAL_WINDOW=native),stdin=sp.PIPE,stdout=sp.PIPE,text=True) as p:
+            with sp.Popen([recorder,label,raw],env=capture_env(work, recorder, label, native),stdin=sp.PIPE,stdout=sp.PIPE,text=True) as p:
                 try:
                     assert select.select([p.stdout],[],[],7)[0] and p.stdout.readline().strip()=='recording'
                     start = time.monotonic()

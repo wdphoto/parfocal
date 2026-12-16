@@ -31,7 +31,7 @@ return function(root, cli)
     local handle = assert(rex.exec.start(argv, {detach=true}))
     local result, err = handle:wait(.25)
     if not result then assert(err == 'timeout', err)
-    else assert(result.ok, result.stderr) end
+    elseif not result.ok then error(result.stderr, 0) end
     local title = status(tab)
     return title
   end

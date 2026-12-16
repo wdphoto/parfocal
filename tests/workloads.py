@@ -11,6 +11,7 @@ import time
 from pathlib import Path
 
 from focus import REX, rex
+from fixture_window import fixture
 
 MARK = 'PFcursor729'
 
@@ -177,27 +178,20 @@ def visible(client, height, exercise):
         work = Path(tmp)
         ui = str(work/'window')
         sp.run(['swiftc','tests/window.swift','-o',ui],check=True)
-        old = sessions()
-        rex('-C',client,'do','client.window.new')
-        time.sleep(1)
-        now = sessions()
-        sid, = set(now)-set(old)
-        label = now[sid]
-        assert label and label not in old.values()
-        sp.run([ui,label,'verify'],check=True)
-        original = None
-        try:
-            if height in ('short', 'tall'):
-                original = sp.check_output([ui,label,height],text=True).strip()
-            exercise(sid, work, label)
-        finally:
-            if original:
-                sp.run([ui,label,'reset',original],check=True)
-            sp.run([ui,label,'close'],check=True)
-            time.sleep(.4)
-            if sessions().get(sid) == label:
-                rex('kill',sid)
-            assert sessions() == old
+        def native(label, *args):
+            result = sp.check_output([ui,label,*args],text=True,timeout=6).strip()
+            return result
+
+        def attach(label):
+            input(f'Open {label} in a NEW dedicated Rex window on {client}. '
+                  'Press Return here when ready (Ctrl-C cancels): ')
+
+        def detach(label, native_id):
+            input(f'Detach only {label} from Rex window {native_id}. Check for unrelated tabs '
+                  'before closing a window. Press Return here after detaching: ')
+
+        fixture(client, height, lambda sid, label: exercise(sid, work, label),
+                rex, sessions, native, attach, detach)
 
 
 if __name__ == '__main__':

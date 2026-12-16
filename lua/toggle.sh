@@ -3,6 +3,7 @@
 set -eu
 umask 077
 cli=$1 root=$2 sid=$3 wid=$4
+[ -n "$sid" ] && [ -n "$wid" ] || { echo 'Missing session or window ID' >&2; exit 2; }
 case "$sid$wid" in *[!a-zA-Z0-9:-]*) exit 2;; esac
 base="$HOME/Library/Caches/parfocal"
 store="$HOME/Library/Application Support/parfocal"
@@ -52,8 +53,13 @@ if [ "${5-}" = status ]; then
         if [ -f "$lock.status" ]; then head -n 2 "$lock.status"
         else echo "Starting: waiting for controller"; fi
     elif [ -f "$journal" ]; then
-        echo "Stopped: recovery pending; toggle to restore"
-        if [ -f "$lock.status" ]; then head -n 1 "$lock.status"; else echo; fi
+        if [ -f "$lock.status" ] && grep -Eq '^Stopped: recovery (blocked|pending):' "$lock.status"; then
+            echo "Stopped: recovery pending; see details"
+            head -n 1 "$lock.status"
+        else
+            echo "Stopped: recovery pending; toggle to restore"
+            if [ -f "$lock.status" ]; then head -n 1 "$lock.status"; else echo; fi
+        fi
         # Still report pending recovery if Keep cannot be offered safely.
         if digest=$(/usr/bin/openssl dgst -sha256 < "$journal"); then
             printf '%s\n' "$digest"
@@ -147,5 +153,12 @@ exec 8>&-
 "$cli" --autostart=false do -s "$sid" "$root/accordion.lua" --fail-fast \
     "sid=$sid" "wid=$wid" discover=true "control=$lock/stop" \
     "status=$lock.status" "wrapper=$$" "journal=$journal" "recover=$recover" "generation=$generation" "$@" \
-    >"$lock.log" 2>&1 || { tail -n 6 "$lock.log" >&2; exit 1; }
+    >"$lock.log" 2>&1 || {
+        if "$recover" && [ -f "$lock.status" ] && grep -q '^Stopped: recovery blocked:' "$lock.status"; then
+            head -n 1 "$lock.status" >&2
+        else
+            tail -n 6 "$lock.log" >&2
+        fi
+        exit 1
+    }
 rm -f "$lock.log"

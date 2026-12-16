@@ -84,9 +84,12 @@ return function(rex, validate)
     -- Never index or resize their blocks. Visible floats still suspend writes.
     local layer
     for _, candidate in ipairs(window.layers or {}) do
-      if candidate.kind == 'tiled' and not layer then
+      if candidate.kind == 'tiled' then
+        if layer then return nil, 'multiple tiled layers' end
         layer = candidate
-      elseif candidate.kind ~= 'floating' or candidate.state ~= 'minimized' then
+      elseif candidate.kind ~= 'floating' then
+        return nil, 'unsupported layer type'
+      elseif candidate.state ~= 'minimized' then
         return nil, 'Hide floating layers before enabling Parfocal'
       end
     end
@@ -413,11 +416,17 @@ return function(rex, validate)
         applied = saved.applied
         local result, why = update(true, nil, true)
         if result == 'stale' then result, why = update(true, nil, true) end
-        assert(not result, why or result)
+        if result then error(why or result, 0) end
         assert(os.remove(args.journal))
       end)
       if ok then finish(0, 'recovered '..writes..' confirmed dividers; kept other ratios')
-      else finish(1, 'recovery blocked: '..tostring(err)) end
+      else
+        local reason = tostring(err)
+        if reason == 'client changed' then
+          reason = 'a different Rex app is connected. To discard the saved layout, choose Parfocal: Status → Keep current layout, then Toggle Accordion again.'
+        end
+        finish(1, 'recovery blocked: '..reason)
+      end
     end)
     return
   end

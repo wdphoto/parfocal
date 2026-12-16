@@ -12,10 +12,17 @@ to** the agent, not through it.
 From the repository root, with Python 3, Swift, Mac Accessibility access,
 Vim, Pi and a connected Mac Rex client. Replace CLIENT with the label from
 `rex client ls`. This is a visible integration test, not a headless suite.
-Use a quiet desktop: do not change sessions or windows during a run. It
-assumes this build's New Window creates one new session, checks for a unique
-new label and matching AX window, selects its workload tab if necessary,
-then closes the test window and ends the new session. Do not run concurrently.
+Use a quiet desktop and run only one test at a time. The harness creates a
+uniquely named session with `rex new`. At the prompt, open that session in a
+**new dedicated Mac window** on the specified client. Do not reuse an existing
+window. The helper pins the app, session and AX window ID; it refuses ambiguous
+matches, preexisting windows and missing AX support. The test-only private
+`_AXUIElementGetWindow` bridge is not required by Parfocal.
+
+At the final prompt detach only the named fixture. Check for unrelated tabs
+before closing any window. The harness never presses a window close button.
+It ends only the verified detached session and checks the original session
+IDs remain. Inspect any reported cleanup failure separately from assertions.
 The short case temporarily requests a height of 740 points on that window.
 
 ```sh

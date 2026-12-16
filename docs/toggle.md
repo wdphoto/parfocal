@@ -68,7 +68,10 @@ contents. A crash before an acknowledgement is recorded can leave a divider
 expanded: a target alone does not establish ownership. A differing ratio
 is left alone. An unsafe view, different identity or topology, or invalid
 record blocks recovery and retains the file. Remove the obstruction and
-retry or keep the layout. This covers process death, not power loss. Rex
+retry or keep the layout. If Status reports a different Rex app, repeating
+Toggle cannot transfer ownership. To abandon the saved ratios, select
+**Parfocal: Status → Keep current layout**, then toggle again. This covers
+process death, not power loss. Rex
 does not provide conditional writes; a last-moment drag can still race a
 resize, and an edit back to an identical ratio is indistinguishable.
 

@@ -305,5 +305,53 @@ expect_status('Stopped: recovery pending')
 assert(not next(journal.load(fake.args).applied))
 assert(remove(fake.args.journal))
 print('PASS: incomplete records rejected; failed removal reports pending recovery')
+for _, case in ipairs({
+    {'tiled',nil,'multiple tiled layers'}, {'unknown',nil,'unsupported layer type'},
+    {'floating','visible','Hide floating layers'}, {'floating','minimized',nil}}) do
+  stopped, focus, ratio, writes = nil, 'a', .63, {}
+  fake.args.control, fake.args.journal='/dev/null/not-a-file',nil
+  fake.session.view=function()
+    local v=view()
+    v.windows[1].layers[2]={kind=case[1],state=case[2]}
+    return v
+  end
+  start(); drain()
+  expect_status(case[3] and 'Paused: '..case[3] or 'Active:')
+  assert(#writes==(case[3] and 0 or 1))
+  fake.args.control='/dev/null'; event('client_connected',{})
+end
+fake.session.view=view
+print('PASS: distinct layer pauses and minimized float support')
+
+local path=os.tmpname()
+fake.args.journal, fake.args.recover, fake.args.generation=path,true,'new'
+local function recover(change, why)
+  stopped, focus, ratio, writes = nil,'a',.63,{}
+  local record={version=1,session='test',window='tab',app='mac',layer='l',generation='old',
+    original=view().windows[1].layers[1].layout,applied={[split_id]=.8}}
+  ratio=.8
+  change(record)
+  local data=assert(rex.json.encode(record))
+  journal.replace(path,data)
+  start(); drain()
+  if why then
+    assert(stopped==1 and #writes==0 and ratio==.8,why)
+    local f=assert(io.open(path)); assert(f:read('*a')==data); f:close()
+    expect_status('Stopped: recovery blocked: '..why)
+  else
+    assert(stopped==0 and #writes==1 and ratio==.63 and not io.open(path))
+  end
+end
+recover(function(r) r.original=nil end,'invalid original')
+recover(function(r) r.original.split.ratio=1 end,'invalid original')
+recover(function(r) r.applied=nil end,'missing or invalid applied')
+recover(function(r) r.applied='bad' end,'missing or invalid applied')
+recover(function(r) r.applied[split_id]=0 end,'invalid applied divider ratio')
+recover(function(r) r.applied.unknown=.4 end,'unknown applied divider')
+recover(function(r) r.layer='' end,'missing or empty layer')
+recover(function(r) r.app='' end,'missing or empty app')
+recover(function(r) r.app='other' end,'a different Rex app is connected. To discard the saved layout, choose Parfocal: Status → Keep current layout, then Toggle Accordion again.')
+recover(function() end)
+print('PASS: invalid journals preserved, app change explained, previous generation recovered')
 assert(os.remove(status))
 print('PASS: fatal recovery restores only unchanged owned dividers')

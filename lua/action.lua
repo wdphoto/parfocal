@@ -11,9 +11,11 @@ return function(root, cli, options)
 
   local function target(ctx)
     assert(not ctx.server, 'Parfocal requires a local session')
-    local v = assert(rex.session.view{session_id=assert(ctx.session_id)})
+    assert(type(ctx.session_id)=='string' and ctx.session_id~='', 'no local session')
+    local v = assert(rex.session.view{session_id=ctx.session_id})
     assert(v.session_id == ctx.session_id, 'session changed')
-    for _, w in ipairs(v.windows) do
+    assert(type(v.active_window_id)=='string' and v.active_window_id~='', 'no active tab')
+    for _, w in ipairs(v.windows or {}) do
       if w.window_id == v.active_window_id then
         assert(not ctx.block_id or ctx.block_id == w.focused_block_id, 'focus changed')
         return {session=v.session_id, window=w.window_id, focus=w.focused_block_id, revision=v.revision}

@@ -2,7 +2,7 @@
 -- Fake only the Rex boundary. No real action, UI or process is invoked.
 local root, cli = '/tmp/module $(test)', '/tmp/Rex Server/rex'
 local actions, calls, pick = {}, {}, nil
-local window, focus = 'w', 'b'
+local window, focus, absent = 'w', 'b', false
 local ctx = {session_id='s', block_id=focus}
 local output = 'Active: managing this tab\nrevision 42\n'
 local function check(argv)
@@ -15,6 +15,7 @@ end
 rex = {
   action=function(def) actions[def.name] = def.run end,
   session={view=function()
+    if absent then return {session_id='s',active_window_id=window} end
     return {session_id='s', revision=8000003552, active_window_id=window,
       windows={{window_id=window, focused_block_id=focus}}}
   end},
@@ -49,6 +50,14 @@ assert(calls[3][7] == 'chrome_rows=0' and #calls[4] == 7)
 assert(not pcall(actions.parfocal_toggle, {session_id='s', server='remote'}))
 assert(not pcall(actions.parfocal_toggle, {session_id='other'}))
 assert(not pcall(actions.parfocal_toggle, {session_id='s', block_id='other'}))
+absent=true
+local ok, reason=pcall(actions.parfocal_toggle,ctx)
+assert(not ok and reason:find('no active tab',1,true))
+absent=false
+window=''
+assert(not pcall(actions.parfocal_toggle,ctx))
+window='w'
+assert(not pcall(actions.parfocal_toggle,{session_id=''}))
 assert(#calls == 4)
 
 pick = function(items) assert(#items == 1 and items[1].subtitle == 'revision 42') end

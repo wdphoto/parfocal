@@ -1,9 +1,30 @@
-# Parfocal validation — December 13, 2026
+# Parfocal validation
+
+## Local checks
+
+From the root run `sh tests/check.sh`. Requires macOS with /usr/bin/lockf,
+Python 3, a POSIX shell, and the Rex CLI with its Lua 5.1 runtime and Rex JSON
+helpers. The Lua invocations use `--autostart=false`; have a compatible Rex
+server available. The script stages a temporary module link for the action
+mocks. It exits nonzero on failure or missing prerequisites. It does not
+launch a server, open windows, reload settings or run the optional live tests.
+Run `python3 -B tests/install.py` separately for the committed checkout and
+private cold-start servers, or add `--working-tree` for pending changes.
+
+## Live checks
+
+The [visible test fixture](workloads.md#reproduction) now prompts for manual
+attachment and detachment of an explicitly created session. Never use a
+session-list difference or the current main window as evidence of ownership.
+The motion test also requires the optional local recorder. Both AX and
+recorder discovery must identify the pinned window before each capture.
+
+## Historical results — December 13, 2026
 
 Local Mac build 2275, Rex CLI/server 1.0.1, revision 31. These are local
 observations, not promises about other clients. Run live tests sequentially
-from the repo root with a local Mac client label in `CLIENT`. They open and
-close disposable Rex windows. Do not interact with their layouts during runs.
+from the repo root with a local Mac client label in `CLIENT`. Use only
+disposable Rex windows. Do not interact with their layouts during runs.
 The motion test also changes a global preference temporarily and needs screen
 recording permission. Do not run it without approval.
 

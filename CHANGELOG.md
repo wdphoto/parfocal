@@ -9,11 +9,16 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ### Added
 
+- Run the non-UI checks together with `sh tests/check.sh`.
 - Toggle the focused column independently of other stacks. The tab toggle
   stops all selected columns. Changing a stack’s topology clears its selection.
 
 ### Fixed
 
+- Explain changed app identities, invalid recovery fields and unsupported
+  layers. Reject empty targets before starting a listener.
+- Verify the session and physical window in visible tests and refuse stale
+  recording targets. Setup and teardown now prompt for an explicit handoff.
 - Retire satisfied divider claims on a verified stop. Preserve unknown lock
   files without turning interrupted setup or cleanup into a legacy lock.
 - Recover focus when terminal sizes arrive late and finish multi-column frame

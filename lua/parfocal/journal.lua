@@ -11,14 +11,22 @@ local function read(path)
 end
 
 function M.load(args)
-  local record = assert(rex.json.decode(read(args.journal)))
-  assert(record.version == 1 and record.session == args.sid and record.window == args.wid,
+  local function require_field(ok, message)
+    if not ok then error(message, 0) end
+  end
+  local ok, record = pcall(rex.json.decode, read(args.journal))
+  require_field(ok and type(record)=='table', 'invalid recovery JSON')
+  require_field(record.version == 1 and record.session == args.sid and record.window == args.wid,
     'journal identity mismatch')
-  assert(type(record.layer)=='string' and type(record.app)=='string', 'missing journal binding')
-  local index = assert(geometry.index(record.original))
+  for _, key in ipairs({'layer','app'}) do
+    require_field(type(record[key])=='string' and record[key]~='', 'missing or empty '..key..' binding')
+  end
+  local index = geometry.index(record.original)
+  require_field(index, 'invalid original layout or divider ratio')
+  require_field(type(record.applied)=='table', 'missing or invalid applied divider map')
   for id, ratio in pairs(record.applied) do
-    assert(index.column_of_split[id] and type(ratio)=='number' and ratio>0 and ratio<1,
-      'invalid journal divider')
+    require_field(index.column_of_split[id], 'unknown applied divider')
+    require_field(type(ratio)=='number' and ratio>0 and ratio<1, 'invalid applied divider ratio')
   end
   return record
 end

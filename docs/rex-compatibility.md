@@ -1,5 +1,18 @@
 # Rex compatibility — 2026-12-15
 
+**Review reconciliation, 2026-12-15.** Before development, local and GitHub [main `7d73bd6`](https://github.com/wdphoto/parfocal/commit/7d73bd6080dd840dc6dc01e2ce8e51be7464457c)
+matched via `gh`; the community smart-splits and rex-durable pins below are
+unchanged. Running Mac 1.0.0 (2275), configured/PATH CLI 1.0.1 (`fd6318a2`),
+connected server 1.0.1/API 31. The separate bundled CLI previously reported
+1.0.1; its fresh `version` probe timed out. Installed skill, Toggle and Status
+registration, live schemas and official [view](https://www.superlogical.com/rex/docs/reference/api#sessionview)
+and [resize](https://www.superlogical.com/rex/docs/reference/api#sessionresizepane)
+docs rechecked: no conditional divider write. Latest [MCP changelogs](https://www.superlogical.com/rex/changelog):
+Mac 1.0.1-preview.3 (2420, `24877eb3d2b92df280aafc35081d9f18bab8b506`),
+Server & CLI 1.0.2-preview.3 (`b74a3a36ea94fa14b30a6891bec2f6f7016a647d`).
+Neither announces an accordion or conditional resize; the [accordion request](https://discord.com/channels/1546797889009881158/1572745972956790894)
+remains active. Preview window behavior was not tested. No live layout or config changes during reconciliation.
+
 **Session recheck, 2026-12-15 UTC.** Running Mac app 1.0.0 build 2275
 (confirmed against the running PID); bundled and PATH/project CLI 1.0.1
 (`fd6318a2`); connected server 1.0.1/API 31. Installed skill and live

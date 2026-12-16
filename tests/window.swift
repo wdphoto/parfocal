@@ -1,18 +1,50 @@
 // Match only the new test session. Never use a global close shortcut.
 import Cocoa
+guard CommandLine.arguments.count >= 3 else { exit(1) }
 let label = CommandLine.arguments[1]
-guard let app = NSRunningApplication.runningApplications(withBundleIdentifier: "com.superlogical.rex").first,
-      AXIsProcessTrusted() else { exit(1) }
+let action = CommandLine.arguments[2]
+let apps = NSRunningApplication.runningApplications(withBundleIdentifier: "com.superlogical.rex")
+guard apps.count == 1, let app = apps.first, AXIsProcessTrusted() else { exit(1) }
+// Test-only AX bridge. Refuse to guess by position, title or process alone.
+typealias WindowID = @convention(c) (AXUIElement, UnsafeMutablePointer<CGWindowID>) -> AXError
+guard let symbol = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "_AXUIElementGetWindow") else { exit(2) }
+let windowID = unsafeBitCast(symbol, to: WindowID.self)
+func number(_ window: AXUIElement) -> String {
+    var id: CGWindowID = 0
+    guard windowID(window, &id) == .success, id != 0 else { exit(2) }
+    return String(id)
+}
+let base = URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent()
+let inventory = base.appendingPathComponent("original-windows")
+let pin = base.appendingPathComponent("fixture-window")
 func get(_ element: AXUIElement, _ key: String) -> CFTypeRef? {
     var v: CFTypeRef?
     AXUIElementCopyAttributeValue(element, key as CFString, &v)
     return v
 }
 let ax = AXUIElementCreateApplication(app.processIdentifier)
-let windows = get(ax, "AXWindows") as? [AXUIElement] ?? []
+guard let windows = get(ax, "AXWindows") as? [AXUIElement] else { exit(2) }
+if action == "inventory" {
+    let snapshot = [String(app.processIdentifier)] + windows.map(number)
+    try snapshot.joined(separator: "\n").write(to: inventory, atomically: true, encoding: .utf8)
+    exit(0)
+}
 let matches = windows.filter { (get($0, "AXTitle") as? String ?? "").hasSuffix(" - " + label) }
 guard matches.count == 1, let window = matches.first else { exit(2) }
-let action = CommandLine.arguments[2]
+let id = number(window)
+let identity = "\(app.processIdentifier):\(id):\(label)"
+if action == "pin" {
+    let old = try String(contentsOf: inventory, encoding: .utf8).components(separatedBy: "\n")
+    guard old.first == String(app.processIdentifier), !old.dropFirst().contains(id),
+          !FileManager.default.fileExists(atPath: pin.path) else { exit(2) }
+    try identity.write(to: pin, atomically: true, encoding: .utf8)
+    print(id)
+    exit(0)
+}
+if FileManager.default.fileExists(atPath: inventory.path) {
+    guard (try? String(contentsOf: pin, encoding: .utf8)) == identity else { exit(2) }
+}
+if action == "id" { print(id); exit(0) }
 if action == "frame" {
     var point = CGPoint.zero, size = CGSize.zero
     guard let pos = get(window,"AXPosition"), let dim = get(window,"AXSize"),
@@ -124,7 +156,6 @@ if action == "frame" {
         size.height = Double(CommandLine.arguments[3])!
     }
     guard AXUIElementSetAttributeValue(window, "AXSize" as CFString, AXValueCreate(.cgSize, &size)!) == .success else { exit(5) }
-} else if action == "close" {
-    guard let button = get(window, "AXCloseButton"),
-          AXUIElementPerformAction(button as! AXUIElement, "AXPress" as CFString) == .success else { exit(3) }
+} else if action != "verify" {
+    exit(2)
 }

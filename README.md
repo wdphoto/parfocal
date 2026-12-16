@@ -16,4 +16,6 @@ Run **Toggle Accordion** to stop the entire tab. Keep the tab active and unzoome
 
 If resizing pauses, run **Parfocal: Status**. If it shows **recovery pending**, toggle once to attempt a restore or choose **Keep current layout** to leave the dividers as they are.
 
+Run `sh tests/check.sh` for [non-UI checks](docs/validation.md#local-checks).
+
 [Supported layouts](docs/layout-contract.md) · [Recovery](docs/toggle.md) · [Update or uninstall](docs/install.md#update-or-uninstall) · [Changelog](CHANGELOG.md) · [MIT license](LICENSE)

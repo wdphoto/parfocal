@@ -21,6 +21,13 @@ with tempfile.TemporaryDirectory() as tmp:
     cli = home/'fake-rex'
     cli.write_text('''#!/bin/sh
 case "$*" in *" -e "*) exit 0;; esac
+if [ -n "$RECOVERY_FAILURE" ]; then
+    for arg in "$@"; do
+        case "$arg" in status=*) echo "Stopped: recovery blocked: $RECOVERY_FAILURE" > "${arg#status=}";; esac
+    done
+    echo 'running: 1 timer; Ctrl-C to stop'
+    exit 1
+fi
 echo $$ >> "$HOME/starts"
 printf '%s\\n' "$@" > "$HOME/args"
 while [ ! -f "$HOME/release" ]; do sleep .05; done
@@ -31,6 +38,9 @@ while [ ! -f "$HOME/release" ]; do sleep .05; done
     def status():
         return subprocess.check_output(cmd + ['status'], env=env, text=True, timeout=2)
 
+    for sid, wid in [('', 'tab'), ('session', '')]:
+        invalid = subprocess.run(cmd[:-2]+[sid,wid], env=env, capture_output=True, timeout=2)
+        assert invalid.returncode == 2 and not (home/'Library').exists()
     record = lock.with_suffix('.status')
     assert status().startswith('Off:') and not lock.exists()
     starts = home/'starts'
@@ -95,15 +105,22 @@ while [ ! -f "$HOME/release" ]; do sleep .05; done
             proc.wait()
     print('PASS: column mode, one listener, queued request and tab-mode exclusion')
     journal = home/'Library/Application Support/parfocal/session-tab.json'
-    journal.write_text('first')
+    first = '{"generation":"one","applied":{}}'
+    second = '{"generation":"two","applied":{}}'
+    journal.write_text(first)
     blocked = subprocess.run(cmd + request, env=env, capture_output=True, timeout=2)
     assert blocked.returncode and b'recovery pending' in blocked.stderr
-    assert journal.read_text() == 'first' and not lock.exists()
+    assert journal.read_text() == first and not lock.exists()
+    failure = 'a different Rex app is connected. Use Status to Keep current layout.'
+    result = subprocess.run(cmd, env=dict(env, RECOVERY_FAILURE=failure), text=True,
+                            capture_output=True, timeout=2)
+    assert result.returncode and result.stderr.strip() == 'Stopped: recovery blocked: '+failure
+    assert failure in status().splitlines()[1] and journal.read_text() == first
     token = status().splitlines()[2]
-    journal.write_text('second')
+    journal.write_text(second)
     for invalid in ('', token):
         result = subprocess.run(cmd + ['keep', invalid], env=env, capture_output=True, timeout=2)
-        assert result.returncode and journal.read_text() == 'second'
+        assert result.returncode and journal.read_text() == second
     assert status().startswith('Stopped: recovery pending')
     subprocess.run(cmd + ['keep', status().splitlines()[2]], env=env, check=True, timeout=2)
     assert not journal.exists() and status().startswith('Stopped: kept current layout')
