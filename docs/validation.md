@@ -11,6 +11,29 @@ launch a server, open windows, reload settings or run the optional live tests.
 Run `python3 -B tests/install.py` separately for the committed checkout and
 private cold-start servers, or add `--working-tree` for pending changes.
 
+## 2026-12-15 — controller reliability and safe validation
+
+Baseline: development `c0ee28f` already contained `5b6621f`. Mac 1.0.0
+(build 2275), project CLI and connected server 1.0.1/API 31.
+
+- `7a37416`: passed 3,744 geometry cases, sharing, bottom-bar and column
+  simulations, shell syntax, isolated locks and installation. The simulated
+  `.63 → .80 → .57 → .43 → .57` stop kept `.57` and removed the journal;
+  the mixed stop restored only the other divider. At 50 rows late focus
+  produced `.22/.78` (and its mirror). With both top panes focused in turn,
+  early view reads and a transient size error ended at `.78/.78`.
+- `e0cb478`: all eight groups in `sh tests/check.sh` passed in the working
+  checkout and a clean local clone. Committed-HEAD installation, Python parsing
+  and Swift type checks passed. Missing Rex made the runner fail; absent local
+  capture source stopped motion before UI use. Simulated client mismatch and
+  malformed records performed zero writes and kept the file. Valid previous
+  generation recovery restored `.63` and removed the file. Simulated cleanup
+  kept unrelated sessions, refused uncertain targets and reported failures.
+- **Not run:** live drag/stop/re-enable, crash, column resize or palette runs,
+  independent two-app tests, native window handoff and screen recording.
+  No live fixtures were created; no live layout, journal or cleanup outcome
+  is claimed. These checks require separate approval.
+
 ## Live checks
 
 The [visible test fixture](workloads.md#reproduction) now prompts for manual
