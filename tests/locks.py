@@ -107,4 +107,29 @@ while [ ! -f "$HOME/release" ]; do sleep .05; done
     assert status().startswith('Stopped: recovery pending')
     subprocess.run(cmd + ['keep', status().splitlines()[2]], env=env, check=True, timeout=2)
     assert not journal.exists() and status().startswith('Stopped: kept current layout')
-    print('PASS: status, orphan exclusion, crash recovery, guarded Keep, stop and cleanup')
+    # A legacy directory is never safe to take over, even with a free guard.
+    lock.mkdir()
+    assert 'legacy' in status() and not (lock/'managed').exists()
+    lock.rmdir()
+    stage = lock.with_suffix('.stage')
+    stage.mkdir()  # Interrupted before publishing managed.
+    subprocess.run(cmd, env=env, check=True, timeout=2)
+    assert not lock.exists() and not stage.exists()
+    (home/'release').unlink()
+    proc = subprocess.Popen(cmd, env=env)
+    try:
+        wait(lambda: (lock/'managed').exists())
+        (lock/'extra').write_text('keep')
+        (home/'release').touch()
+        assert proc.wait(timeout=2) == 0
+        assert (stage/'extra').read_text() == 'keep'
+        assert 'cleanup' in status() and not lock.exists()
+        blocked = subprocess.run(cmd, env=env, capture_output=True, timeout=2)
+        assert blocked.returncode and (stage/'extra').read_text() == 'keep'
+        (stage/'extra').unlink()
+        subprocess.run(cmd, env=env, check=True, timeout=2)
+        assert not lock.exists() and not stage.exists()
+    finally:
+        (home/'release').touch()
+        proc.wait(timeout=2)
+    print('PASS: status, orphan exclusion, crash recovery, guarded Keep, legacy exclusion and cleanup')

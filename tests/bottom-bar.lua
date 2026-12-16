@@ -128,8 +128,57 @@ for _, bad in ipairs({'a','b'}) do
   changed(); emit('terminal.size_changed'); drain()
   close(ratios[bad],.8); close(ratios[bad=='a' and 'b' or 'a'],.78)
   assert(not stopped and status()=='Paused: inconsistent terminal sizes')
-  missing=nil; changed(); drain()
+  missing=nil; resized()
   close(ratios[bad],.22)
+  assert(status()=='Active: managing this tab')
+  -- The next view is readable before its notification. No second resize.
+  frame=86; focus='a'; changed(); drain(); focus='b'; changed(); drain(); resized()
+  close(ratios.a,.8); close(ratios.b,.8)
+  frame=50; revision=revision+1
+  resized(); emit('session_view_changed',{revision=revision}); drain()
+  close(ratios.a,.78); close(ratios.b,.78)
+  frame=86; resized()
+  local size, calls = fake.call, 0
+  fake.call=function(...)
+    calls=calls+1
+    if calls==1 then return nil,'transient size error' end
+    return size(...)
+  end
+  frame=50; resized()
+  assert(calls>1 and calls<16 and not stopped)
+  close(ratios.a,.78); close(ratios.b,.78)
+  assert(status()=='Active: managing this tab')
+  fake.call=size
+  frame=86; resized()
+  fake.call=function(method,arg)
+    if not missing then
+      missing=arg.block_id:sub(1,1)
+      return nil,'transient error followed by invalid rows'
+    end
+    return size(method,arg)
+  end
+  frame=50; resized()
+  close(ratios[missing],.8); close(ratios[missing=='a' and 'b' or 'a'],.78)
+  assert(status()=='Paused: waiting for terminal sizes')
+  missing, fake.call=nil,size
+  -- One claimed divider is already at its manual baseline, one needs a write.
+  fake.args.journal, fake.args.generation=os.tmpname(),'mixed'
+  frame, ratios.a, ratios.b, focus = 86,.63,.63,'a'
+  start(); drain(); focus='b'; changed(); drain()
+  ratios.b=.57; changed(); drain()
+  focus='b2'; changed(); drain(); focus='b'; changed(); drain()
+  fake.args.control='/dev/null'; emit('client_connected'); drain()
+  assert(stopped==0 and not io.open(fake.args.journal))
+  close(ratios.a,.63); close(ratios.b,.57)
+  fake.args.journal=nil
+  -- First enable can exhaust all focus retries before selecting any pane.
+  stopped, focus, missing, ratios[bad]=nil,bad,bad,.5
+  fake.args.control='/dev/null/not-a-file'
+  start(); drain(); close(ratios[bad],.5)
+  assert(status()=='Paused: inconsistent terminal sizes')
+  -- The new focus can arrive before the delayed notification, too.
+  focus=bad..'2'; revision=revision+1
+  missing=nil; resized(); close(ratios[bad],.2)
   assert(status()=='Active: managing this tab')
   assert(os.remove(fake.args.status))
 end

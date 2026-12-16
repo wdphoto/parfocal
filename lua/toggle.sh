@@ -16,7 +16,24 @@ exec 8>>"$lock.probe" 9>>"$lock.guard"
 /usr/bin/lockf 8
 busy=false
 /usr/bin/lockf -s -t 0 9 || { rc=$?; [ "$rc" = 75 ] || exit "$rc"; busy=true; }
-if [ -d "$lock" ] && [ ! -f "$lock/managed" ]; then busy=true; fi
+stage="$lock.stage"
+# The public directory is always published and retired WITH its marker.
+# An interrupted private stage can be emptied only of our own marker.
+blocked=
+if ! "$busy"; then
+    if [ -d "$lock" ] && [ ! -f "$lock/managed" ]; then
+        blocked="unmarked legacy directory; verify the old listener before cleanup"
+    elif [ -L "$stage" ] || [ -e "$stage" ]; then
+        if [ -L "$stage" ] || ! { rm -f "$stage/managed" && rmdir "$stage"; } 2>/dev/null; then
+            blocked="cleanup blocked; inspect $stage"
+        fi
+    fi
+fi
+if [ -n "$blocked" ]; then
+    if [ "${5-}" = status ]; then echo "Stopped: $blocked"; exit; fi
+    echo "$blocked" >&2
+    exit 1
+fi
 
 # Never let a stale Keep choice stop a new runner or discard another record.
 if [ "${5-}" = keep ]; then
@@ -94,8 +111,11 @@ if [ -n "$column" ] && [ -f "$journal" ]; then
     echo "Tab recovery pending; use Toggle Accordion to restore or Status to keep the current layout" >&2
     exit 1
 fi
-mkdir -p "$lock"
-: > "$lock/managed"
+if [ ! -d "$lock" ]; then
+    mkdir "$stage"
+    : > "$stage/managed"
+    mv "$stage" "$lock"
+fi
 cleanup_requests() {
     rm -f "$lock/columns" "$lock/stop.column" "$lock/stop.column.claimed" "$lock/request.tmp" "$lock/stop"
 }
@@ -106,8 +126,10 @@ cleanup() {
     exec 8>>"$lock.probe"
     /usr/bin/lockf 8
     cleanup_requests
-    rm -f "$lock/managed"
-    rmdir "$lock"
+    mv "$lock" "$stage"
+    rm -f "$stage/managed"
+    # Preserve unexpected files. Status names the obstruction on next probe.
+    rmdir "$stage" 2>/dev/null || :
 }
 trap cleanup EXIT
 generation=$(/usr/bin/uuidgen)

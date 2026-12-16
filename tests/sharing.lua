@@ -45,6 +45,7 @@ local function changed()
   event('session_view_changed',{revision=revision})
 end
 for _, scenario in ipairs({'refocus','replace','manual'}) do
+  fake.args.journal, fake.args.generation = os.tmpname(), 'clean-stop'
   stopped, focus, ratio, writes = nil, 'a', .63, {}
   fake.args.control = '/dev/null/not-a-file'
   start()
@@ -68,6 +69,8 @@ for _, scenario in ipairs({'refocus','replace','manual'}) do
   fake.args.control = '/dev/null'
   event('client_connected',{})
   assert(stopped==0 and ratio==(scenario=='replace' and .49 or .57),scenario)
+  assert(not io.open(fake.args.journal), 'clean disable left a journal: '..scenario)
+  fake.args.journal = nil
 end
 print('PASS: manual ratio survives disable, refocus and replacement split IDs')
 

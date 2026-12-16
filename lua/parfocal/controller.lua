@@ -361,6 +361,12 @@ return function(rex, validate)
       expected = result.revision
       seen = expected
     end
+    if disable then
+      -- At this verified snapshot every remaining claim was already at
+      -- baseline. Errors, pauses and stale replies returned before here.
+      applied = {}
+      return
+    end
     if removing then
       -- Also release already-satisfied claims (no restore op required).
       for id, column in pairs(state.index.column_of_split) do
@@ -428,7 +434,7 @@ return function(rex, validate)
   local function on(name, fn) rex.on(name, guarded(fn)) end
 
   local retries, retrying_reflow = 0, false
-  local reflow_due, reflow_columns
+  local reflow_due, reflow_columns, waiting_for_focus
   local function run(disable, reflow, in_batch)
     local ok, result, detail = pcall(update, disable, reflow)
     if disable then
@@ -454,14 +460,21 @@ return function(rex, validate)
     if not ok or result == 'stale' or result == 'unsettled' then
       -- A newer view owns focus work. Don't consume it with a size retry.
       if reflow and ok then
-        if not in_batch and result == 'unsettled' then publish('Paused', 'waiting for terminal sizes') end
-        reflow_due = false
+        if not in_batch and result == 'unsettled' then
+          -- A retry can return an invalid measurement instead of an API
+          -- error. Finish the other stacks, retaining the size pause.
+          return reflow_columns(waiting_for_focus, reflow)
+        end
+        -- Leave a frame change pending for the matching view notification.
+        reflow_due = result == 'stale'
         return result
       end
       retries = retries + 1
       if retries <= (result == 'unsettled' and policy.size_retries or policy.retries) then
         local wait = result == 'unsettled' and math.min(policy.max_size_delay,
           policy.size_delay * 2^(retries-1)) or policy.retry_delay
+        -- A retry of one stack does not complete the rest of its batch.
+        if reflow then reflow_due = true end
         retrying_reflow = reflow ~= nil
         pending = after(wait, function()
           pending, retrying_reflow = nil, false
@@ -471,6 +484,7 @@ return function(rex, validate)
       end
       retries = 0
       if result == 'unsettled' then
+        waiting_for_focus = true
         publish('Paused', 'inconsistent terminal sizes')
         log('skip inconsistent terminal sizes')
         -- The failed focus work doesn't own a queued frame notification.
@@ -481,7 +495,8 @@ return function(rex, validate)
       return finish(1, ok and 'unstable layout' or tostring(result), true)
     end
     retries = 0
-    if reflow_due and not result then return reflow_columns() end
+    if not reflow then waiting_for_focus = false end
+    if reflow_due and not result then return reflow_columns(waiting_for_focus) end
     if result then reflow_due = false end
     if not result and not in_batch then publish('Active', active()) end
     return result
@@ -490,10 +505,12 @@ return function(rex, validate)
   -- Window resizes do not advance session.view.revision. Coalesce terminal
   -- notifications separately so they cannot cancel or delay focus work.
   local resize_timer
-  reflow_columns = function(focus_unsettled)
+  reflow_columns = function(focus_unsettled, unavailable)
     reflow_due = false
-    local keys, unsettled = {}, false
-    for key in pairs(selected) do keys[#keys+1] = key end
+    local keys, unsettled = {}, unavailable ~= nil
+    for key in pairs(selected) do
+      if key ~= unavailable then keys[#keys+1] = key end
+    end
     for _, key in ipairs(keys) do
       local result = run(false, key, true)
       if stopped then return end
@@ -512,6 +529,10 @@ return function(rex, validate)
         resize_timer = nil
         -- Remember only the notification, never a plan or a snapshot.
         if pending then reflow_due = true; return end
+        if waiting_for_focus then
+          reflow_due = true
+          return run(false)
+        end
         reflow_columns()
       end)
     end)

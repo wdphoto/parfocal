@@ -14,6 +14,10 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ### Fixed
 
+- Retire satisfied divider claims on a verified stop. Preserve unknown lock
+  files without turning interrupted setup or cleanup into a legacy lock.
+- Recover focus when terminal sizes arrive late and finish multi-column frame
+  changes across out-of-order notifications and transient size errors.
 - Give the Status picker its required title so it can show pending recovery
   and offer **Keep current layout**.
 - Reflow healthy columns after the focused stack runs out of size retries,

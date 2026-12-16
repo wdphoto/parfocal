@@ -88,8 +88,11 @@ persistent sibling `.guard` file inherited by the shell and CLI. Never unlink
 the guard. An unlocked directory with a `managed` marker can be reused after
 a crash; unmarked legacy directories are treated as potentially live. A second
 invocation creates a stop marker and attaches a read-only CLI to wake the
-listener via `client_connected`. There is no idle polling. Normal exit removes
-the lock. Errors may leave a sibling `.log` file with CLI diagnostics.
+listener via `client_connected`. There is no idle polling. Startup publishes a marked directory by renaming a private
+`.stage` sibling. Exit retires it the same way before removing its marker.
+A failed cleanup leaves unknown files in that sibling; inspect them before
+moving them aside. Status reports the obstruction rather than assuming
+a listener is running. An unmarked public directory is never taken over. Errors may leave a sibling `.log` file with CLI diagnostics.
 
 The controller discovers all tiled terminal columns, including columns above
 [a single full-width bottom terminal](resize-presets.md#full-width-bottom-pane).
