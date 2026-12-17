@@ -31,6 +31,7 @@ local function view()
 end
 local function round(value) return math.floor(value + .5) end
 local fake = {
+  json=rex.json,
   args={sid='fixture',wid='tab',discover=true,control='/dev/null/not-a-file',minimum_rows=6},
   session={view=view,list_clients=function() return {clients={{client_id='mac',info={kind='app'}}}} end,
     resize_pane=function(op)

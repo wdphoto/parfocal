@@ -775,6 +775,29 @@ with tempfile.TemporaryDirectory(prefix="pf installer ") as tmp:
     assert changed_link.is_symlink() and "-- BEGIN Parfocal" in changed_config.read_text()
     print("PASS: apply uninstall refuses a link retargeted after validation")
 
+    # Replacing the link with a different inode to the same target is refused.
+    same_dir = base / "same target link"
+    same_dir.mkdir()
+    same_config = same_dir / "init.lua"
+    same_config.write_text(unrelated_text)
+    same_link = same_dir / "parfocal"
+    run(installer, "install", "--yes", "--config", same_config, "--source", repo, check=True)
+    same_text = same_config.read_text()
+    _, same_baseline = module.run_config_check(rex, same_config)
+    same_plan = module.plan_uninstall(rex, same_config, same_link, same_baseline, same_text)
+    module.validate_uninstall_plan(rex, same_config, same_link, same_plan)
+    target_text = same_link.readlink()
+    same_link.unlink()
+    same_link.symlink_to(target_text)
+    try:
+        module.apply_uninstall(rex, same_config, same_link, same_baseline, same_plan)
+    except module.InstallError as error:
+        assert "changed during validation" in str(error)
+    else:
+        raise AssertionError("expected same-target link replacement refusal")
+    assert same_link.is_symlink() and same_link.readlink() == target_text
+    print("PASS: apply uninstall refuses same-target replacement inode")
+
     # Removing a block does not glue text that was appended below it.
     glue_dir = base / "glue boundary"
     glue_dir.mkdir()

@@ -3,7 +3,12 @@ local geometry = require('parfocal.geometry')
 local M = {}
 
 local function codec(runtime)
-  return runtime and runtime.json or rex.json
+  if type(runtime) ~= 'table' then error('journal requires a Rex runtime or JSON codec', 0) end
+  local json = runtime.json or runtime
+  if type(json) ~= 'table' or type(json.decode) ~= 'function' or type(json.encode) ~= 'function' then
+    error('invalid journal JSON codec', 0)
+  end
+  return json
 end
 
 local function storage_error(message)

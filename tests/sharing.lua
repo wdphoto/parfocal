@@ -22,6 +22,7 @@ local function view()
     windows={{window_id='tab',focused_block_id=focus,layers={layer}}}}
 end
 local fake = {
+  json=rex.json,
   args={sid='test',wid='tab',discover=true,minimum_rows=0,control='/dev/null/not-a-file'},
   session={view=view,list_clients=function() return {clients=clients} end,
     resize_pane=function(op)
@@ -418,7 +419,7 @@ do
   local path = os.tmpname()
   local args = {journal=path,sid='test',wid='tab'}
   journal.replace(path, '{broken')
-  assert(not pcall(journal.load,args))
+  assert(not pcall(journal.load, args, rex))
   local open, rename = io.open, os.rename
   for _, fault in ipairs({'short','write','close','rename'}) do
     io.open = function(name,mode)
@@ -445,7 +446,7 @@ do
   end
   assert(os.remove(path..'.tmp'))
   assert(os.remove(path))
-  assert(not pcall(journal.load,args))
+  assert(not pcall(journal.load, args, rex))
 end
 local save, resize = journal.save, fake.session.resize_pane
 for _, stale in ipairs({true,false}) do
@@ -502,7 +503,7 @@ event('client_connected',{})
 os.remove = remove
 assert(stopped==1 and ratio==.63)
 expect_status('Stopped: recovery pending')
-assert(not next(journal.load(fake.args).applied))
+assert(not next(journal.load(fake.args, rex).applied))
 assert(remove(fake.args.journal))
 print('PASS: incomplete records rejected; failed removal reports pending recovery')
 for _, case in ipairs({
@@ -720,7 +721,7 @@ do
   fake.args.journal = path
   local data = status_text()
   assert(stopped == 1 and data:find('^state=stopped category=retryable code=storage_error\n', 1), data)
-  assert(data:find('could not read recovery record', 1, true), data)
+  assert(data:find('recovery record is no longer present', 1, true), data)
 end
 do
   stopped, focus, ratio, writes = nil, 'a', .63, {}
@@ -805,7 +806,7 @@ local function adoption(case)
   local resize, save, attempts = fake.session.resize_pane, journal.save, 0
   fake.session.resize_pane = function(op)
     attempts = attempts + 1
-    local saved = journal.load(fake.args)
+    local saved = journal.load(fake.args, rex)
     assert(saved.app == 'client:relaunched' and saved.peer.uid == 501 and saved.peer.kind == 'peer', case[1])
     if case.retry_edit then
       -- A drag lands instead of our write and Rex replies with a stale revision.
@@ -842,7 +843,7 @@ local function adoption(case)
     assert(stopped == 1 and attempts == (case.retry_edit and 1 or 0) and #writes == 0, case[1])
     if case.at_preflight or case.retry_edit then
       -- Rebound to the adopted app before the write, then refused the change.
-      local saved = journal.load(fake.args)
+      local saved = journal.load(fake.args, rex)
       assert(saved.app == 'client:relaunched' and saved.adopted == true and saved.applied[split_id] == .8, case[1])
     else
       local f = assert(io.open(path)); assert(f:read('*a') == data, case[1]); f:close()
@@ -861,7 +862,7 @@ local function adoption(case)
     start(); drain()
     fake.session.resize_pane = resize
     assert(stopped == 1 and attempts == 0 and ratio == before, case[1])
-    local kept = journal.load(fake.args)
+    local kept = journal.load(fake.args, rex)
     assert(kept.adopted == true and kept.app == 'client:relaunched' and kept.peer.uid == 501
       and kept.peer.transport == 'unix' and kept.applied[split_id] == .8, case[1])
     expect_status(case.again)
@@ -915,7 +916,7 @@ local function enable(principal)
   fake.args.control = '/dev/null/not-a-file'
   start(); drain()
   assert(#writes == 1)
-  return journal.load(fake.args)
+  return journal.load(fake.args, rex)
 end
 local bound = enable({kind='peer', transport='unix', uid=501})
 assert(bound.app == 'client:mac' and bound.peer.kind == 'peer' and bound.peer.transport == 'unix'

@@ -891,6 +891,7 @@ return function(rex, validate)
     if stopped then return end
     stopped = true
     request_notice, request_notice_published = nil, false
+    if request then reason = reason..'; column request discarded' end
     reason = reason_text(reason)
     if restore_plan and original and next(applied) then
       local ok, result, detail = pcall(update, MODE.RESTORE)
@@ -994,8 +995,13 @@ return function(rex, validate)
         local meta_category, code, detail, keep_suffix
         if is_transient(err) and err.kind == 'storage' then
           meta_category, code = 'retryable', 'storage_error'
-          detail = clip_utf8(reason, 150)
-            ..'. Fix disk permissions or free space, then toggle again from this tab.'
+          local lower = reason:lower()
+          if lower:find('no such file', 1, true) or lower:find('not found', 1, true) then
+            detail = 'the recovery record is no longer present. Toggle again from this tab.'
+          else
+            detail = clip_utf8(reason, 150)
+              ..'. Fix disk permissions or free space, then toggle again from this tab.'
+          end
         elseif is_transient(err) then
           meta_category, code = 'retryable', 'transient_error'
           detail = 'a temporary Rex API error occurred ('..clip_utf8(reason, 120)

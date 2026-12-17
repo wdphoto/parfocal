@@ -28,7 +28,7 @@ local function scenario(first, second, mode)
     return {session_id='fixture',revision=revision,active_window_id='tab',
       windows={{window_id='tab',focused_block_id=focus,tiled_zoomed_block_id=zoomed,layers={layer}}}}
   end
-  local fake = {args=args,session={view=view,
+  local fake = {json=rex.json,args=args,session={view=view,
     list_clients=function() return {clients={{client_id='client:mac',info={kind='app'}}}} end,
     resize_pane=function(op)
       local id = op.before_block_id

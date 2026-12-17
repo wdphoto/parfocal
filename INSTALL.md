@@ -191,7 +191,8 @@ For the quick path, use `sh install.sh uninstall` as described above. Before
 any update or uninstall, toggle off in every managed tab while active,
 unzoomed, unshared and tiled. Resolve pending recovery before changing code.
 Reloading does not stop a runner. Never delete guards or recovery records to
-force an update.
+force an update. Mixed-version wrappers/listeners are not live-interoperable:
+stop every managed tab before upgrading and switch all entry points together.
 
 The manual update, rollback and removal steps remain:
 

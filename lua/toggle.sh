@@ -45,7 +45,13 @@ case "$operation" in
     chrome_rows=*) chrome_rows=$operation ;;
 esac
 case "$chrome_rows" in
-    ''|chrome_rows=[0-9]*) ;;
+    '') ;;
+    chrome_rows=*)
+        chrome_value=${chrome_rows#chrome_rows=}
+        case "$chrome_value" in
+            ''|*[!0-9]*) echo 'Invalid chrome_rows option' >&2; exit 2 ;;
+        esac
+        ;;
     *) echo 'Invalid chrome_rows option' >&2; exit 2 ;;
 esac
 case "$operation" in
@@ -308,8 +314,9 @@ if "$busy"; then
         fi
         exit 0 # The listener claimed it.
     }
-    # The controller reads control markers only on client_connected, so this
-    # read-only session view exists just to wake it. Never use a resize here.
+    # The controller reads control markers on client_connected, startup and
+    # non-owner disconnect; this read-only session view just wakes it. Never
+    # use a resize here.
     # Rex's --timeout does not bound a running rex do, so enforce a wall-clock
     # deadline, terminate and reap the CLI before withdrawing or retrying.
     wake_cli() {

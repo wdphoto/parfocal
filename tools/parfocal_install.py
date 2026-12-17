@@ -74,6 +74,7 @@ class Plan:
     new_text: str
     link_action: LinkAction
     link_detail: str | None = None
+    link_identity: object = None
     warnings: list[str] = field(default_factory=list)
     block: str | None = None
     span: tuple[int, int] | None = None
@@ -294,7 +295,7 @@ def resolve_config(value: str | None, rex: Path) -> Path:
     if not config.parent.is_dir():
         raise InstallError(f"config directory does not exist: {config.parent}")
     if os.path.lexists(config) and config.is_symlink():
-        raise InstallError(f"refusing to edit a symlinked config: {config}; edit the real target and pass --config REAL_PATH if intentional")
+        raise InstallError(f"refusing to edit a symlinked config: {config}; if intentional, keep sibling modules resolvable for the server's effective config path and pass --config with that actual path")
     if config.exists() and not config.is_file():
         raise InstallError(f"config is not a regular file: {config}")
     return config
@@ -937,8 +938,10 @@ def plan_uninstall(rex: Path, config: Path, link: Path, baseline, old_text: str)
                 f"refusing to remove {link} because another config may use it: {', '.join(others[:8])}; "
                 "remove it manually after confirming no other config needs it"
             )
+    identity = link_identity(link) if link_action == LinkAction.REMOVE else None
     return Plan(old_text=old_text, new_text=new_text, link_action=link_action,
-                link_detail=link_detail, span=span, lines=lines, baseline=baseline)
+                link_detail=link_detail, link_identity=identity, span=span,
+                lines=lines, baseline=baseline)
 
 
 def restore_config_if_ours(config: Path, plan, backup, old_mode: int):
@@ -1025,7 +1028,8 @@ def apply_uninstall(rex: Path, config: Path, link: Path, baseline, plan, expecte
             atomic_write(config, plan.new_text, old_mode)
             config_written = True
         if plan.link_action == LinkAction.REMOVE:
-            if not link.is_symlink() or os.readlink(link) != plan.link_detail:
+            if (not link.is_symlink() or os.readlink(link) != plan.link_detail
+                    or link_identity(link) != plan.link_identity):
                 raise InstallError(
                     f"{link} changed during validation; refusing to remove the replacement"
                 )
@@ -1052,6 +1056,7 @@ def apply_uninstall(rex: Path, config: Path, link: Path, baseline, plan, expecte
             # Repeat both checks immediately before unlinking: the scan above
             # may have taken time while another process edited files.
             if (not link.is_symlink() or os.readlink(link) != plan.link_detail
+                    or link_identity(link) != plan.link_identity
                     or config_identity(config) != config_identity_before
                     or read_config(config) != plan.new_text):
                 raise InstallError(
@@ -1090,6 +1095,16 @@ def config_identity(config: Path):
     return (info.st_dev, info.st_ino, info.st_mode, info.st_size, info.st_mtime_ns)
 
 
+def link_identity(link: Path):
+    try:
+        info = os.lstat(link)
+    except FileNotFoundError:
+        return None
+    except OSError as error:
+        raise InstallError(f"could not inspect {link}: {error}") from error
+    return (info.st_dev, info.st_ino, info.st_mode, info.st_size, info.st_mtime_ns)
+
+
 def recheck_config(config: Path, old_text: str, identity):
     try:
         current = config_identity(config)
@@ -1107,6 +1122,8 @@ def recheck_link(link: Path, target, plan, operation: str):
     expected_action = (LinkAction.REMOVE.value if plan.link_action == LinkAction.PRESERVE
                        else plan.link_action.value)
     if action != expected_action or detail != plan.link_detail:
+        raise InstallError(f"{link} changed after review; re-run to inspect a fresh plan")
+    if plan.link_action == LinkAction.REMOVE and link_identity(link) != plan.link_identity:
         raise InstallError(f"{link} changed after review; re-run to inspect a fresh plan")
 
 
