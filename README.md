@@ -10,8 +10,7 @@ A block focus accordion thing for Rex.
 2. Open the command palette and run **Parfocal: Toggle Accordion**.
 3. Switch panes to expand them. Drag a divider to set that column’s preferred height.
 
-For just one stack, start with **Parfocal: Toggle Focused Column** instead
-(new; live verification is pending).
+For just one stack, start with **Parfocal: Toggle Focused Column** instead.
 Use it again in another stack to add that column, or in a selected stack to
 restore it and stop managing it.
 
