@@ -5,7 +5,7 @@ or startup toggle.
 
 ## Quick install and uninstall (macOS)
 
-From a reviewed, pinned checkout (for example `~/Code/parfocal`), run:
+From a reviewed, pinned checkout (for example `~/Code/rex-mods/parfocal`), run:
 
 ```sh
 sh install.sh install --dry-run   # show the config diff and link action
@@ -86,7 +86,7 @@ rollback, or a detailed audit.
    Stop on any error. Keep the backup and record the old link target.
 2. Use a dedicated local checkout outside the config directory. For a new
    install, clone `https://github.com/wdphoto/parfocal.git` into **an absent**
-   `~/Code/parfocal`, then `git -C ~/Code/parfocal checkout --detach REVISION`
+   `~/Code/rex-mods/parfocal`, then `git -C ~/Code/rex-mods/parfocal checkout --detach REVISION`
    at a reviewed commit. For an existing checkout verify its origin, clean
    status and revision; don't reset, pull or reclone over it. Keep it available
    at login. Don't link a changing development branch.
@@ -96,7 +96,7 @@ rollback, or a detailed audit.
    `ln -sf` or replace an unfamiliar path.
 
    ```sh
-   python3 - "$config_file" "$HOME/Code/parfocal/lua" <<'PY'
+   python3 - "$config_file" "$HOME/Code/rex-mods/parfocal/lua" <<'PY'
    import os, sys
    from pathlib import Path
    config, root = map(Path, sys.argv[1:])
