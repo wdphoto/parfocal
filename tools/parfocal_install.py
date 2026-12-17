@@ -2,10 +2,12 @@
 """Safely install or uninstall Parfocal for the current local macOS Rex setup.
 
 The installer only edits the server's effective init.lua and the sibling
-`parfocal` module symlink. It never reloads config, starts a server, creates a
-login service, downloads anything, or touches running controllers or recovery
-records. It verifies a staged copy with the same Rex binary first, keeps a
-backup of any config it changes, and rolls back on a failed verification.
+`parfocal` module symlink. It never reloads config, starts the account's
+server, creates a login service, downloads anything, or touches running
+controllers or recovery records. Validation may briefly start isolated
+private servers with their own socket and state directory to inspect config
+and keymaps. It keeps a backup of any config it changes and rolls back on a
+failed verification.
 """
 from __future__ import annotations
 
@@ -21,6 +23,8 @@ import subprocess
 import sys
 import tempfile
 import time
+from dataclasses import dataclass, field
+from enum import Enum
 from pathlib import Path
 
 BEGIN = "-- BEGIN Parfocal (palette only)"
@@ -50,6 +54,32 @@ OPTIONAL_BIND = re.compile(
 
 class InstallError(RuntimeError):
     pass
+
+
+class LinkAction(str, Enum):
+    CREATE = "create"
+    SAME = "same"
+    REMOVE = "remove"
+    PRESERVE = "preserve"
+    CONFLICT = "conflict"
+    ABSENT = "absent"
+
+    def __str__(self) -> str:
+        return self.value
+
+
+@dataclass
+class Plan:
+    old_text: str
+    new_text: str
+    link_action: LinkAction
+    link_detail: str | None = None
+    warnings: list[str] = field(default_factory=list)
+    block: str | None = None
+    span: tuple[int, int] | None = None
+    lines: list[str] = field(default_factory=list)
+    baseline_bindings: object = None
+    baseline: object = None
 
 
 def lua_string(value: str) -> str:
@@ -264,7 +294,7 @@ def resolve_config(value: str | None, rex: Path) -> Path:
     if not config.parent.is_dir():
         raise InstallError(f"config directory does not exist: {config.parent}")
     if os.path.lexists(config) and config.is_symlink():
-        raise InstallError(f"refusing to edit a symlinked config: {config}")
+        raise InstallError(f"refusing to edit a symlinked config: {config}; edit the real target and pass --config REAL_PATH if intentional")
     if config.exists() and not config.is_file():
         raise InstallError(f"config is not a regular file: {config}")
     return config
@@ -273,7 +303,12 @@ def resolve_config(value: str | None, rex: Path) -> Path:
 def read_config(path: Path) -> str:
     if not path.exists():
         return ""
-    return path.read_bytes().decode("utf-8")
+    try:
+        return path.read_bytes().decode("utf-8")
+    except UnicodeDecodeError as exc:
+        raise InstallError(f"config is not valid UTF-8: {path}: {exc}") from exc
+    except OSError as exc:
+        raise InstallError(f"could not read config {path}: {exc}") from exc
 
 
 def normalize_diag(item) -> str:
@@ -339,6 +374,12 @@ def validate_result(baseline, staged, operation: str):
         raise InstallError("staged config introduced diagnostics: " + "; ".join(new_diags))
 
 
+def effective_bindings(rex: Path, config: Path):
+    # Always verify in the private server context: config check's cwd/env can
+    # differ from the server's and register a different effective keymap.
+    return binding_signatures(keymap_bindings(rex, config))
+
+
 def validate_staged(rex: Path, config: Path, new_text: str, baseline, *, operation: str,
                     link_name: str, link_target: Path | None, baseline_bindings=None):
     mode = (config.stat().st_mode & 0o777) if config.exists() else 0o600
@@ -359,8 +400,8 @@ def validate_staged(rex: Path, config: Path, new_text: str, baseline, *, operati
         data["_path_replacements"] = ((str(stage), str(config.parent)),)
         validate_result(baseline, data, operation)
         if baseline_bindings is None:
-            baseline_bindings = binding_signatures(keymap_bindings(rex, config))
-        if baseline_bindings != binding_signatures(keymap_bindings(rex, staged_config)):
+            baseline_bindings = effective_bindings(rex, config)
+        if baseline_bindings != effective_bindings(rex, staged_config):
             raise InstallError("staged config changed effective key bindings")
 
 
@@ -401,46 +442,104 @@ def reject_outside_references(text: str, span, lines):
         )
 
 
+MAX_CONFIG_SCAN_ENTRIES = 5000
+
+
 def config_files_in(config: Path, skip_dir: Path | None = None):
     seen_files, seen_dirs = set(), set()
+    scanned = 0
 
     def visit(directory: Path):
+        nonlocal scanned
         try:
             real_dir = os.path.realpath(directory)
-        except OSError:
-            return
+        except OSError as exc:
+            raise InstallError(f"could not inspect config directory {directory}: {exc}") from exc
         if real_dir in seen_dirs:
             return
         seen_dirs.add(real_dir)
+        entries = []
         try:
-            entries = sorted(os.scandir(directory), key=lambda entry: entry.name)
-        except OSError:
-            return
+            with os.scandir(directory) as iterator:
+                for entry in iterator:
+                    scanned += 1
+                    if scanned > MAX_CONFIG_SCAN_ENTRIES:
+                        raise InstallError(
+                            "config directory scan exceeded its bound; refusing to assume no other "
+                            "config uses the shared module link"
+                        )
+                    entries.append(entry)
+        except OSError as exc:
+            raise InstallError(f"could not inspect config directory {directory}: {exc}") from exc
+        entries.sort(key=lambda entry: entry.name)
         for entry in entries:
             name = entry.name
             if (".before-parfocal." in name or name.startswith(".parfocal-tmp-")
                     or name.startswith(".parfocal-stage-")):
                 continue
             path = Path(entry.path)
+            if skip_dir is not None and path == skip_dir:
+                continue
             try:
                 is_dir = entry.is_dir(follow_symlinks=True)
                 is_file = entry.is_file(follow_symlinks=True)
-            except OSError:
-                continue
+                dangling = entry.is_symlink() and not is_dir and not is_file
+            except OSError as exc:
+                raise InstallError(f"could not inspect config candidate {path}: {exc}") from exc
+            if dangling:
+                raise InstallError(
+                    f"config candidate {path} is a dangling symlink; refusing to assume it "
+                    "does not use the shared module link"
+                )
             if is_dir:
-                if skip_dir is not None and path == skip_dir:
-                    continue
                 yield from visit(path)
             elif is_file and path != config:
                 try:
                     key = path.resolve()
-                except OSError:
-                    key = path
+                except OSError as exc:
+                    raise InstallError(f"could not resolve config candidate {path}: {exc}") from exc
                 if key not in seen_files:
                     seen_files.add(key)
                     yield path
 
     yield from visit(config.parent)
+
+
+MAX_CONFIG_FILE_BYTES = 8 * 1024 * 1024
+MAX_CONFIG_SCAN_BYTES = 64 * 1024 * 1024
+
+
+def file_mentions_parfocal(path: Path, budget: list[int]) -> bool:
+    # Stream bounded chunks so a large symlinked profile cannot exhaust memory.
+    # Exceeding a file or aggregate budget, or failing to read, fails closed.
+    markers = (
+        b"parfocal.", b"parfocal/", b"require('parfocal", b'require("parfocal',
+        b'require "parfocal',
+    )
+    tail = b""
+    read_total = 0
+    try:
+        with path.open("rb") as handle:
+            while True:
+                chunk = handle.read(65536)
+                if not chunk:
+                    return False
+                read_total += len(chunk)
+                budget[0] -= len(chunk)
+                if read_total > MAX_CONFIG_FILE_BYTES or budget[0] < 0:
+                    raise InstallError(
+                        "config scan byte budget exceeded; refusing to assume no other config "
+                        "uses the shared module link"
+                    )
+                data = (tail + chunk).lower()
+                if any(marker in data for marker in markers):
+                    return True
+                tail = data[-(max(len(m) for m in markers) - 1):]
+    except OSError as exc:
+        raise InstallError(
+            f"could not read config candidate {path}: {exc}; refusing to assume it does not "
+            "use the shared module link"
+        ) from exc
 
 
 def block_separator(text: str) -> str:
@@ -565,13 +664,15 @@ def confirm_apply(yes: bool) -> bool:
 
 def validate_install_plan(rex: Path, config: Path, target: Path, link: Path, plan, baseline=None):
     if baseline is None:
+        baseline = plan.baseline
+    if baseline is None:
         _, baseline = run_config_check(rex, config)
-    baseline_bindings = binding_signatures(keymap_bindings(rex, config))
-    validate_staged(rex, config, plan["new_text"], baseline, operation="install",
+    baseline_bindings = effective_bindings(rex, config)
+    validate_staged(rex, config, plan.new_text, baseline, operation="install",
                     link_name=link.name, link_target=target,
                     baseline_bindings=baseline_bindings)
-    plan["baseline_bindings"] = baseline_bindings
-    plan["baseline"] = baseline
+    plan.baseline_bindings = baseline_bindings
+    plan.baseline = baseline
     return plan
 
 
@@ -597,11 +698,11 @@ def source_warnings(target: Path):
     return warnings
 
 
-def plan_install(rex: Path, config: Path, target: Path, link: Path, baseline, old_text: str,
-                 validate: bool = True):
+def plan_install(rex: Path, config: Path, target: Path, link: Path, baseline, old_text: str):
     span, lines = split_block(old_text)
     reject_outside_references(old_text, span, lines)
     link_action, link_detail = inspect_link(link, target, "install")
+    link_action = LinkAction(link_action)
     if link_action == "conflict":
         raise InstallError(
             f"refusing to replace existing {link} ({link_detail}); inspect it and resolve the conflict first"
@@ -653,26 +754,9 @@ def plan_install(rex: Path, config: Path, target: Path, link: Path, baseline, ol
             new_text = "".join(lines[:start]) + desired_block + "".join(lines[end + 1 :])
     else:
         new_text = append_block(old_text, desired_block, separator)
-    baseline_bindings = None
-    if validate:
-        baseline_bindings = validate_install_plan(rex, config, target, link, {
-            "new_text": new_text,
-            "old_text": old_text,
-            "link_action": link_action,
-            "link_detail": link_detail,
-        }, baseline=baseline)["baseline_bindings"]
-    warnings = []
-    return {
-        "new_text": new_text,
-        "old_text": old_text,
-        "link_action": link_action,
-        "link_detail": link_detail,
-        "warnings": warnings,
-        "block": desired_block,
-        "span": span,
-        "lines": lines,
-        "baseline_bindings": baseline_bindings,
-    }
+    return Plan(old_text=old_text, new_text=new_text, link_action=link_action,
+                link_detail=link_detail, block=desired_block, span=span, lines=lines,
+                baseline=baseline)
 
 
 def binding_signatures(bindings):
@@ -688,6 +772,7 @@ def binding_signatures(bindings):
 def keymap_bindings(rex: Path, config: Path):
     # Load the candidate config in a private server to inspect the bindings
     # Rex actually registers, including required modules and multi-line calls.
+    # The temporary Unix socket path must stay short for macOS sockaddr_un.
     with tempfile.TemporaryDirectory(dir="/tmp", prefix="parfocal-keymap-") as home:
         endpoint = "unix://" + home + "/rex.sock"
         env = dict(os.environ, TMPDIR=home)
@@ -714,8 +799,25 @@ def keymap_bindings(rex: Path, config: Path):
                                     f"could not inspect keymap for {config}: "
                                     + (result.stderr or result.stdout).strip()
                                 )
-                            data = json.loads(result.stdout)
-                            return data.get("bindings") or []
+                            try:
+                                data = json.loads(result.stdout)
+                            except json.JSONDecodeError as exc:
+                                raise InstallError(
+                                    f"could not parse keymap for {config}: {exc}"
+                                ) from exc
+                            if not isinstance(data, dict):
+                                raise InstallError(f"keymap for {config} was not a JSON object")
+                            raw_bindings = data.get("bindings")
+                            if raw_bindings is None:
+                                bindings = []
+                            elif (not isinstance(raw_bindings, list)
+                                    or not all(isinstance(b, dict) for b in raw_bindings)):
+                                raise InstallError(
+                                    f"keymap for {config} reported malformed bindings"
+                                )
+                            else:
+                                bindings = raw_bindings
+                            return bindings
                     time.sleep(.05)
                 log.seek(0)
                 detail = log.read().decode(errors="replace").strip()
@@ -731,13 +833,16 @@ def keymap_bindings(rex: Path, config: Path):
                     except subprocess.TimeoutExpired:
                         server.kill()
                         server.wait()
-    return []
 
 
 def validate_uninstall_plan(rex: Path, config: Path, link: Path, plan, baseline=None):
     if baseline is None:
+        baseline = plan.baseline
+    if baseline is None:
         _, baseline = run_config_check(rex, config)
-    if plan["new_text"] != plan["old_text"] or plan["link_action"] == "remove":
+    if plan.new_text != plan.old_text or plan.link_action == LinkAction.REMOVE:
+        # Always inspect the original config in the private-server context so
+        # the baseline matches the staged comparison even if cwd/env matters.
         registered = keymap_bindings(rex, config)
         dangling = [
             f"{'/'.join(b.get('keys') or [])} -> {b.get('action')}"
@@ -751,22 +856,21 @@ def validate_uninstall_plan(rex: Path, config: Path, link: Path, plan, baseline=
             )
         baseline_bindings = binding_signatures(registered)
         preserved = None
-        if plan["link_action"] == "preserve":
-            preserved = Path(plan["link_detail"])
+        if plan.link_action == LinkAction.PRESERVE:
+            preserved = Path(plan.link_detail)
             if not preserved.is_absolute():
                 preserved = link.parent / preserved
-        validate_staged(rex, config, plan["new_text"], baseline, operation="uninstall",
+        validate_staged(rex, config, plan.new_text, baseline, operation="uninstall",
                         link_name=link.name, link_target=preserved,
                         baseline_bindings=baseline_bindings)
-        plan["baseline_bindings"] = baseline_bindings
+        plan.baseline_bindings = baseline_bindings
     else:
-        plan["baseline_bindings"] = set()
-    plan["baseline"] = baseline
+        plan.baseline_bindings = ()
+    plan.baseline = baseline
     return plan
 
 
-def plan_uninstall(rex: Path, config: Path, link: Path, baseline, old_text: str,
-                   validate: bool = True):
+def plan_uninstall(rex: Path, config: Path, link: Path, baseline, old_text: str):
     span, lines = split_block(old_text)
     owned_link, expected_target = False, None
     if span is not None:
@@ -799,66 +903,48 @@ def plan_uninstall(rex: Path, config: Path, link: Path, baseline, old_text: str,
         reject_outside_references(old_text, None, lines)
         new_text = old_text
     link_action, link_detail = inspect_link(link, None, "uninstall")
-    if (link_action == "conflict" and link.is_symlink() and owned_link
+    link_action = LinkAction(link_action)
+    if (link_action == LinkAction.CONFLICT and link.is_symlink() and owned_link
             and link_detail == expected_target):
-        link_action = "remove"
-    if link_action == "conflict":
+        link_action = LinkAction.REMOVE
+    if link_action == LinkAction.CONFLICT:
         raise InstallError(
             f"refusing to remove {link} because it is not a recognized Parfocal symlink ({link_detail}); "
             "inspect it and remove it manually"
         )
-    if span is None and link_action == "remove":
+    if span is None and link_action == LinkAction.REMOVE:
         raise InstallError(
             f"refusing to remove {link} because no managed Parfocal block proves ownership; "
             "remove the symlink manually after checking it is not shared"
         )
-    if span is not None and link_action == "remove":
+    if span is not None and link_action == LinkAction.REMOVE:
         if owned_link:
             if link_detail != expected_target:
                 raise InstallError(
                     f"refusing to remove {link}: its target changed since installation; inspect it manually"
                 )
         else:
-            link_action, link_detail = "preserve", link_detail
-    if link_action == "remove":
+            link_action, link_detail = LinkAction.PRESERVE, link_detail
+    if link_action == LinkAction.REMOVE:
         others = []
+        budget = [MAX_CONFIG_SCAN_BYTES]
         for path in config_files_in(config, skip_dir=link):
-            try:
-                text = path.read_text().lower()
-                if "parfocal.action" in text or "parfocal/action.lua" in text:
-                    others.append(str(path))
-            except (OSError, UnicodeDecodeError):
-                continue
+            if file_mentions_parfocal(path, budget):
+                others.append(str(path))
+                break
         if others:
             raise InstallError(
                 f"refusing to remove {link} because another config may use it: {', '.join(others[:8])}; "
                 "remove it manually after confirming no other config needs it"
             )
-    baseline_bindings = set()
-    if validate and (new_text != old_text or link_action == "remove"):
-        baseline_bindings = validate_uninstall_plan(rex, config, link, {
-            "new_text": new_text,
-            "old_text": old_text,
-            "link_action": link_action,
-            "link_detail": link_detail,
-        }, baseline=baseline)["baseline_bindings"]
-    return {
-        "new_text": new_text,
-        "old_text": old_text,
-        "link_action": link_action,
-        "link_detail": link_detail,
-        "warnings": [],
-        "block": None,
-        "span": span,
-        "lines": lines,
-        "baseline_bindings": baseline_bindings,
-    }
+    return Plan(old_text=old_text, new_text=new_text, link_action=link_action,
+                link_detail=link_detail, span=span, lines=lines, baseline=baseline)
 
 
 def restore_config_if_ours(config: Path, plan, backup, old_mode: int):
     if not config.exists():
         return False
-    if read_config(config) != plan["new_text"]:
+    if read_config(config) != plan.new_text:
         detail = f" from {backup}" if backup is not None else ""
         print(
             f"Rollback skipped for {config}: file changed during verification; restore manually{detail}",
@@ -867,14 +953,14 @@ def restore_config_if_ours(config: Path, plan, backup, old_mode: int):
         return False
     if backup is not None:
         atomic_write(config, backup.read_bytes().decode("utf-8"), old_mode)
-    elif not plan["old_text"]:
+    elif not plan.old_text:
         config.unlink()
     return True
 
 
 def apply_install(rex: Path, config: Path, target: Path, link: Path, baseline, plan, expected=None):
-    config_changed = plan["new_text"] != plan["old_text"]
-    link_create = plan["link_action"] == "create"
+    config_changed = plan.new_text != plan.old_text
+    link_create = plan.link_action == LinkAction.CREATE
     backup = None
     link_created = False
     config_written = False
@@ -888,11 +974,11 @@ def apply_install(rex: Path, config: Path, target: Path, link: Path, baseline, p
                 recheck_config(config, expected[0], expected[1])
             if config.exists():
                 backup = backup_config(config)
-            atomic_write(config, plan["new_text"], old_mode)
+            atomic_write(config, plan.new_text, old_mode)
             config_written = True
         _, after = run_config_check(rex, config)
         validate_result(baseline, after, "install")
-        if binding_signatures(keymap_bindings(rex, config)) != plan["baseline_bindings"]:
+        if effective_bindings(rex, config) != plan.baseline_bindings:
             raise InstallError("installed config changed effective key bindings")
     except BaseException:
         config_restored = True
@@ -924,11 +1010,11 @@ def apply_install(rex: Path, config: Path, target: Path, link: Path, baseline, p
 
 
 def apply_uninstall(rex: Path, config: Path, link: Path, baseline, plan, expected=None):
-    config_changed = plan["new_text"] != plan["old_text"]
+    config_changed = plan.new_text != plan.old_text
     backup = None
     config_written = False
     old_mode = (config.stat().st_mode & 0o777) if config.exists() else 0o600
-    link_target = os.readlink(link) if plan["link_action"] == "remove" else None
+    link_target = os.readlink(link) if plan.link_action == LinkAction.REMOVE else None
     link_removed = False
     try:
         if config_changed:
@@ -936,12 +1022,40 @@ def apply_uninstall(rex: Path, config: Path, link: Path, baseline, plan, expecte
                 recheck_config(config, expected[0], expected[1])
             if config.exists():
                 backup = backup_config(config)
-            atomic_write(config, plan["new_text"], old_mode)
+            atomic_write(config, plan.new_text, old_mode)
             config_written = True
-        if plan["link_action"] == "remove":
-            if not link.is_symlink() or os.readlink(link) != plan["link_detail"]:
+        if plan.link_action == LinkAction.REMOVE:
+            if not link.is_symlink() or os.readlink(link) != plan.link_detail:
                 raise InstallError(
                     f"{link} changed during validation; refusing to remove the replacement"
+                )
+            # The post-write config must be exactly what the plan wrote before
+            # we capture its identity for the scan/recheck window.
+            if read_config(config) != plan.new_text:
+                raise InstallError(
+                    "config changed during uninstall; refusing to remove the shared link"
+                )
+            config_identity_before = config_identity(config)
+            # Recheck sibling profiles immediately before unlinking so a
+            # config added after planning cannot lose its shared link.
+            others = []
+            budget = [MAX_CONFIG_SCAN_BYTES]
+            for path in config_files_in(config, skip_dir=link):
+                if file_mentions_parfocal(path, budget):
+                    others.append(str(path))
+                    break
+            if others:
+                raise InstallError(
+                    f"refusing to remove {link} because another config may use it: {', '.join(others[:8])}; "
+                    "remove it manually after confirming no other config needs it"
+                )
+            # Repeat both checks immediately before unlinking: the scan above
+            # may have taken time while another process edited files.
+            if (not link.is_symlink() or os.readlink(link) != plan.link_detail
+                    or config_identity(config) != config_identity_before
+                    or read_config(config) != plan.new_text):
+                raise InstallError(
+                    f"config or {link} changed during uninstall validation; refusing to remove it"
                 )
             try:
                 link.unlink()
@@ -950,7 +1064,7 @@ def apply_uninstall(rex: Path, config: Path, link: Path, baseline, plan, expecte
             link_removed = True
         _, after = run_config_check(rex, config)
         validate_result(baseline, after, "uninstall")
-        if binding_signatures(keymap_bindings(rex, config)) != plan["baseline_bindings"]:
+        if effective_bindings(rex, config) != plan.baseline_bindings:
             raise InstallError("uninstalled config changed effective key bindings")
     except BaseException:
         if link_removed and link_target is not None:
@@ -987,21 +1101,22 @@ def recheck_config(config: Path, old_text: str, identity):
 
 def recheck_link(link: Path, target, plan, operation: str):
     action, detail = inspect_link(link, target, operation)
-    if (plan["link_action"] == "remove" and link.is_symlink()
-            and detail == plan["link_detail"]):
-        action = "remove"
-    expected_action = "remove" if plan["link_action"] == "preserve" else plan["link_action"]
-    if action != expected_action or detail != plan["link_detail"]:
+    if (plan.link_action == LinkAction.REMOVE and link.is_symlink()
+            and detail == plan.link_detail):
+        action = LinkAction.REMOVE.value
+    expected_action = (LinkAction.REMOVE.value if plan.link_action == LinkAction.PRESERVE
+                       else plan.link_action.value)
+    if action != expected_action or detail != plan.link_detail:
         raise InstallError(f"{link} changed after review; re-run to inspect a fresh plan")
 
 
 def install_command(args, rex: Path, config: Path, target: Path, link: Path):
     identity = config_identity(config)
     old_text = read_config(config)
-    plan = plan_install(rex, config, target, link, None, old_text, validate=False)
-    plan["warnings"] = source_warnings(target)
-    no_changes = plan["new_text"] == old_text and plan["link_action"] == "same"
-    show_plan(config, old_text, plan["new_text"], link, plan["link_action"], target, plan["warnings"])
+    plan = plan_install(rex, config, target, link, None, old_text)
+    plan.warnings = source_warnings(target)
+    no_changes = plan.new_text == old_text and plan.link_action == LinkAction.SAME
+    show_plan(config, old_text, plan.new_text, link, plan.link_action, target, plan.warnings)
     if args.dry_run:
         print("Preview only: Rex config validation runs after confirmation before any change.")
         return 0
@@ -1021,7 +1136,7 @@ def install_command(args, rex: Path, config: Path, target: Path, link: Path):
     recheck_config(config, old_text, identity)
     recheck_link(link, target, plan, "install")
     backup, config_changed, link_created = apply_install(
-        rex, config, target, link, plan["baseline"], plan, expected=(old_text, identity))
+        rex, config, target, link, plan.baseline, plan, expected=(old_text, identity))
     print("\nInstalled Parfocal.")
     if config_changed:
         print(f"Config updated: {config}")
@@ -1039,9 +1154,9 @@ def install_command(args, rex: Path, config: Path, target: Path, link: Path):
 def uninstall_command(args, rex: Path, config: Path, link: Path):
     identity = config_identity(config)
     old_text = read_config(config)
-    plan = plan_uninstall(rex, config, link, None, old_text, validate=False)
-    no_changes = plan["new_text"] == old_text and plan["link_action"] == "absent"
-    show_plan(config, old_text, plan["new_text"], link, plan["link_action"], None, [])
+    plan = plan_uninstall(rex, config, link, None, old_text)
+    no_changes = plan.new_text == old_text and plan.link_action == LinkAction.ABSENT
+    show_plan(config, old_text, plan.new_text, link, plan.link_action, None, [])
     if args.dry_run:
         print("Preview only: Rex config validation runs after confirmation before any change.")
         return 0
@@ -1057,7 +1172,7 @@ def uninstall_command(args, rex: Path, config: Path, link: Path):
     recheck_config(config, old_text, identity)
     recheck_link(link, None, plan, "uninstall")
     backup, config_changed, link_removed = apply_uninstall(
-        rex, config, link, plan["baseline"], plan, expected=(old_text, identity))
+        rex, config, link, plan.baseline, plan, expected=(old_text, identity))
     print("\nUninstalled Parfocal.")
     if config_changed:
         print(f"Config updated: {config}")
@@ -1065,7 +1180,7 @@ def uninstall_command(args, rex: Path, config: Path, link: Path):
             print(f"Backup: {backup}")
     if link_removed:
         print(f"Link removed: {link}")
-    elif plan["link_action"] == "preserve":
+    elif plan.link_action == LinkAction.PRESERVE:
         print(f"Link kept: {link} (not created by this installer)")
     print("Reload config when ready (it affects the whole account):")
     print(f"  {shlex.quote(str(rex))} --autostart=false config reload")
@@ -1078,7 +1193,7 @@ def build_parser():
         description="Safely install or uninstall Parfocal for a local macOS Rex setup.",
     )
     parser.add_argument("command", nargs="?", choices=("install", "uninstall"), default="install")
-    parser.add_argument("--config", help="absolute path to Rex init.lua (default: discovered with rex config check)")
+    parser.add_argument("--config", help="absolute path to Rex init.lua (default: the running server's keymap/config path)")
     parser.add_argument("--source", default=str(Path(__file__).resolve().parent.parent),
                         help="Parfocal checkout or module directory (default: this repository)")
     parser.add_argument("--rex", help="absolute path to the rex executable (default: rex on PATH)")

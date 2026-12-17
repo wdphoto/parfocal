@@ -96,8 +96,8 @@ def exercise(sid, work, label):
         assert all(s.get('owner')==client for s in sizes)
         return right['ratio'], tuple((s['columns'],s['rows']) for s in sizes)
 
-    lock = Path.home()/'Library/Caches/parfocal'/(sid+'-'+w['window_id'])
-    log = lock.with_suffix('.log')
+    lock = Path.home()/'Library/Application Support/parfocal'/(sid+'-'+w['window_id'])
+    log = Path.home()/'Library/Application Support/parfocal'/(sid+'-'+w['window_id']+'.log')
 
     def toggle():
         rex('do','-s',sid,'parfocal_toggle','--origin','palette')

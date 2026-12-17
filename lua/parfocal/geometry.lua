@@ -34,6 +34,8 @@ function M.index(root)
     end
     if id ~= nil or type(s) ~= 'table' or not valid_id(s.split_id)
         or splits[s.split_id] or not fraction(s.ratio) then return false end
+    -- Keep the live split table by reference: callers that adopt a manual
+    -- baseline update the original tree deliberately (see reconcile).
     splits[s.split_id] = s
     if s.direction == 'vertical' then
       if node == root and type(s.before) == 'table' and type(s.before.split) == 'table'

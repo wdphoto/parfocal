@@ -56,7 +56,7 @@ def exercise(sid, work, label):
     time.sleep(1)
     initial = root()
     sides = ['before','after']
-    lock = Path.home()/'Library/Caches/parfocal'/(sid+'-'+w['window_id'])
+    lock = Path.home()/'Library/Application Support/parfocal'/(sid+'-'+w['window_id'])
     assert not lock.exists()
     source = Path('lua').resolve()
     (work/'parfocal').symlink_to(source,target_is_directory=True)
@@ -88,8 +88,9 @@ def exercise(sid, work, label):
                     if all(t is None or t==row for row,t in zip(rows,tty(ids))):
                         break
             if time.monotonic()>end:
-                if lock.with_suffix('.log').exists():
-                    print(lock.with_suffix('.log').read_text()[-600:])
+                log = Path.home()/'Library/Application Support/parfocal'/(sid+'-'+w['window_id']+'.log')
+                if log.exists():
+                    print(log.read_text()[-600:])
                 raise AssertionError((phase,i,len(ids),ids.index(target),[round(v,3) for _,v in weights],sizes(ids),tty(ids),lock.exists()))
             time.sleep(.08)
         results.append((len(ids),round(share,3),rows))

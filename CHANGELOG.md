@@ -7,6 +7,24 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+### Fixed
+
+- Column requests survive transient pauses and report stale-request
+  rejections even across API retries.
+- Recovery classifies transient views and storage/API failures as retryable
+  and gives specific guidance for structural mismatches.
+- Confirmed divider ownership compares ratios exactly in every mode.
+- Status and logs live in Application Support, the lifetime guard survives
+  Caches purges, and the wrapper enforces a wall-clock wake deadline.
+- The shell protocol uses machine-readable status metadata with legacy
+  fallback; the palette reads operation markers with streamed framing.
+
+### Changed
+
+- Split controller updates into observe, release/rebase, toggle, and apply
+  helpers with named modes and result codes; bounded installer scans and
+  typed plans.
+
 ## [0.0.14] - 2026-12-16
 
 ### Added
@@ -26,7 +44,7 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   optional bindings, cold inventories, link provenance, shared profiles,
   rollback and uninstall safety.
 
-## [0.0.13] - 2026-12-16
+## 0.0.13 - 2026-12-16
 
 ### Fixed
 
@@ -36,7 +54,7 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   relaunched apps and temporarily unavailable client lists with distinct
   guidance.
 
-## [0.0.12] - 2026-12-15
+## 0.0.12 - 2026-12-15
 
 ### Added
 
@@ -61,7 +79,7 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - Explain that a relaunched app's old client can remain listed for about a
   minute before recovery can proceed.
 
-## [0.0.11] - 2026-12-15
+## 0.0.11 - 2026-12-15
 
 ### Added
 
@@ -74,7 +92,7 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - Verify the session and physical window in visible tests and refuse stale
   recording targets. Setup and teardown now prompt for an explicit handoff.
 
-## [0.0.10] - 2026-12-15
+## 0.0.10 - 2026-12-15
 
 ### Added
 
@@ -88,20 +106,20 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - Recover focus when terminal sizes arrive late and finish multi-column frame
   changes across out-of-order notifications and transient size errors.
 
-## [0.0.9] - 2026-12-14
+## 0.0.9 - 2026-12-14
 
 ### Added
 
 - Document the tested Rex baseline and update sign-off, and cover broken-module
   upgrades and guarded recovery offline.
 
-## [0.0.8] - 2026-12-14
+## 0.0.8 - 2026-12-14
 
 ### Changed
 
 - Document repair of legacy Parfocal loaders and the guarded replacement block.
 
-## [0.0.7] - 2026-12-14
+## 0.0.7 - 2026-12-14
 
 ### Fixed
 
@@ -203,7 +221,8 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - Geometry, lifecycle, mixed-stack and terminal workload tests, plus
   research on Rex compatibility, motion and module loading.
 
-[Unreleased]: https://github.com/wdphoto/parfocal/compare/v0.0.6...HEAD
+[Unreleased]: https://github.com/wdphoto/parfocal/compare/v0.0.14...HEAD
+[0.0.14]: https://github.com/wdphoto/parfocal/compare/v0.0.6...v0.0.14
 [0.0.6]: https://github.com/wdphoto/parfocal/compare/v0.0.5...v0.0.6
 [0.0.5]: https://github.com/wdphoto/parfocal/compare/v0.0.2...v0.0.5
 [0.0.2]: https://github.com/wdphoto/parfocal/compare/v0.0.1...v0.0.2

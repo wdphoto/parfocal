@@ -9,10 +9,22 @@ local function split(id, direction, ratio, a, b)
   return {split={split_id=id,direction=direction,ratio=ratio,before=a,after=b}}
 end
 local terminal = {creator_name='com.superlogical.terminal',owner='mac'}
+local function blocks()
+  return {
+    {block_id='left', creator_name=terminal.creator_name, owner=terminal.owner},
+    {block_id='top', creator_name=terminal.creator_name, owner=terminal.owner},
+    {block_id='bottom', creator_name=terminal.creator_name, owner=terminal.owner},
+    {block_id='bar', creator_name=terminal.creator_name, owner=terminal.owner},
+    {block_id='a', creator_name=terminal.creator_name, owner=terminal.owner},
+    {block_id='a2', creator_name=terminal.creator_name, owner=terminal.owner},
+    {block_id='b', creator_name=terminal.creator_name, owner=terminal.owner},
+    {block_id='b2', creator_name=terminal.creator_name, owner=terminal.owner},
+  }
+end
 local function view()
   local columns = split('columns','horizontal',width,leaf('left'),
     split('right','vertical',stack,leaf('top'),leaf('bottom')))
-  local layer = {kind='tiled',layer_id='layer',blocks={terminal,terminal,terminal,terminal},
+  local layer = {kind='tiled',layer_id='layer',blocks=blocks(),
     layout=split('band','vertical',band,columns,leaf('bar'))}
   return {session_id='fixture',revision=revision,active_window_id='tab',
     windows={{window_id='tab',focused_block_id=focus,layers={layer}}}}
@@ -36,6 +48,11 @@ local fake = {
   end,
   stop=function(code) stopped=code end,
 }
+local stop_file = os.tmpname()
+os.remove(stop_file)
+local function write_stop()
+  local file = assert(io.open(stop_file,'w')); assert(file:close())
+end
 local start, emit, drain = require('fake-rex')(fake)
 start()
 local function changed()
@@ -69,7 +86,8 @@ assert(writes==4 and not stopped and band==.69 and width==.58)
 focus='bottom'; changed(); drain()
 close(stack,11/40)
 assert(writes==5)
-fake.args.control='/dev/null'
+fake.args.control=stop_file
+write_stop()
 emit('client_connected'); drain()
 assert(stopped==0 and writes==6 and stack==.5 and band==.69 and width==.58)
 print('PASS: bottom bar focus, coalesced frame reflow, manual width and bar, selective restoration')
@@ -97,9 +115,9 @@ for _, bad in ipairs({'a','b'}) do
   fake.args.status = os.tmpname()
   local function status()
     local f = assert(io.open(fake.args.status))
-    local line = f:read()
+    local data = f:read('*a')
     assert(f:close())
-    return line
+    return data:match('^state=[^\n]*\n([^\n]*)') or data:match('^([^\n]*)')
   end
   fake.call = function(_, arg)
     local id = arg.block_id:sub(1,1)
@@ -167,7 +185,7 @@ for _, bad in ipairs({'a','b'}) do
   start(); drain(); focus='b'; changed(); drain()
   ratios.b=.57; changed(); drain()
   focus='b2'; changed(); drain(); focus='b'; changed(); drain()
-  fake.args.control='/dev/null'; emit('client_connected'); drain()
+  fake.args.control=stop_file; write_stop(); emit('client_connected'); drain()
   assert(stopped==0 and not io.open(fake.args.journal))
   close(ratios.a,.63); close(ratios.b,.57)
   fake.args.journal=nil

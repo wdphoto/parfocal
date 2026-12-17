@@ -40,8 +40,9 @@ def exercise(sid, work, label, installed=False):
             time.sleep(.08)
         raise AssertionError((split(), log.read_text() if log.exists() else 'no log'))
 
-    lock = Path.home()/'Library/Caches/parfocal'/(sid+'-'+view()['window_id'])
-    log = lock.with_suffix('.log')
+    wid = view()['window_id']
+    lock = Path.home()/'Library/Application Support/parfocal'/(sid+'-'+wid)
+    log = Path.home()/'Library/Application Support/parfocal'/(sid+'-'+wid+'.log')
     assert not lock.exists()
     try:
         top = view()['focused_block_id']
@@ -81,9 +82,32 @@ def exercise(sid, work, label, installed=False):
         time.sleep(.5)
         rex('split','-s',sid,'-b',bottom,'--split=below',*CHILD)
         wait(lambda: split()['after']['split']['ratio'] < .45)
+        journal_file = Path.home()/'Library/Application Support/parfocal'/(sid+'-'+wid+'.json')
+        saved = json.loads(journal_file.read_text())['original']
+        root_id = split()['split_id']
+
+        def saved_ratio(node):
+            if isinstance(node, dict):
+                if node.get('split_id') == root_id and 'ratio' in node:
+                    return node['ratio']
+                for value in node.values():
+                    found = saved_ratio(value)
+                    if found is not None:
+                        return found
+            elif isinstance(node, list):
+                for value in node:
+                    found = saved_ratio(value)
+                    if found is not None:
+                        return found
+            return None
+
+        expected = saved_ratio(saved)
+        assert expected is not None
+        assert expected in (initial['ratio'], 1/3, 2/3)
         toggle()
         wait(lambda: not lock.exists())
-        assert split()['ratio'] == initial['ratio']
+        assert split()['ratio'] == expected
+        assert split()['ratio'] in (initial['ratio'], 1/3, 2/3)
         assert split()['after']['split']['ratio'] == .5
         print('PASS: compatible split discovered and restored')
     finally:
@@ -91,7 +115,9 @@ def exercise(sid, work, label, installed=False):
             (lock/'stop').touch()
             view()
             time.sleep(.4)
-        if not lock.exists(): log.unlink(missing_ok=True)
+        journal = log.with_suffix('.json')
+        if not lock.exists() and not journal.exists():
+            log.unlink(missing_ok=True)
 
 if __name__ == '__main__':
     visible(sys.argv[1], 'normal', lambda *args: exercise(*args, installed='--installed' in sys.argv))

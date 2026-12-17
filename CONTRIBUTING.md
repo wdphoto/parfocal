@@ -14,6 +14,10 @@ you change the controller or the wrapper. Open pull requests against `main`.
 - `lua/parfocal/geometry.lua` plans divider changes without calling Rex.
   Sizing and timing defaults are in `lua/parfocal/policy.lua`.
 - `lua/parfocal/journal.lua` records confirmed ownership for crash recovery.
+- Non-production tracked files: `diagnostics/focus.lua` (read-only probe),
+  `mac/recording.swift`, `prototypes/` (design sketches) and
+  `tests/window.swift` / `tests/easing.lua` (optional Mac/benchmark tools)
+  are not loaded by the product.
 
 ## Invariants
 
@@ -33,7 +37,14 @@ you change the controller or the wrapper. Open pull requests against `main`.
    acknowledges the write.
 4. The listener inherits the lifetime guard. Never unlink the persistent
    `.guard` file, even when it looks idle, and never delete a pending recovery
-   record to make a test pass.
+   record to make a test pass. Per-tab guard, probe and last-status files are
+   intentionally retained across tabs; a tab's own next start replaces its
+   status and log, and diagnostics are kept while its recovery record exists.
+   Accumulation across closed tabs is intentionally retained, not pruned.
+   Stop pre-upgrade listeners before updating: if Caches is purged while an old
+   listener holds only the legacy guard, that listener becomes undetectable.
+   Mixed-version wrapper invocation after a purge is also unsafe; finish the
+   upgrade or stop all listeners first.
 
 ## Checks
 

@@ -65,15 +65,15 @@ def exercise(sid, work, label):
         assert actual==target, (target,actual)
 
     wid = view()['active_window_id']
-    lock = Path.home()/'Library/Caches/parfocal'/(sid+'-'+wid)
-    log = lock.with_suffix('.log')
+    lock = Path.home()/'Library/Application Support/parfocal'/(sid+'-'+wid)
+    log = Path.home()/'Library/Application Support/parfocal'/(sid+'-'+wid+'.log')
     assert not lock.exists()
     try:
         stage(*small_frame)
         a = view()['windows'][0]['focused_block_id']
         c = split(a,'right')
         b = split(a)
-        d = split(c)
+        split(c)
         time.sleep(.75)
         toggle()
         wait(lambda: ratios()[1]<.4)

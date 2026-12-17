@@ -400,6 +400,7 @@ with tempfile.TemporaryDirectory(prefix="pf installer ") as tmp:
 
     spec = importlib.util.spec_from_file_location("parfocal_install", installer)
     module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
     spec.loader.exec_module(module)
     rollback_dir = base / "rollback"
     rollback_dir.mkdir()
@@ -411,6 +412,7 @@ with tempfile.TemporaryDirectory(prefix="pf installer ") as tmp:
     _, baseline = module.run_config_check(rex, rollback_config)
     old_text = module.read_config(rollback_config)
     plan = module.plan_install(rex, rollback_config, target, rollback_link, baseline, old_text)
+    module.validate_install_plan(rex, rollback_config, target, rollback_link, plan)
     original_check = module.run_config_check
     calls = {"n": 0}
 
@@ -519,6 +521,7 @@ with tempfile.TemporaryDirectory(prefix="pf installer ") as tmp:
     installed_un = uninstall_config.read_text()
     _, baseline = module.run_config_check(rex, uninstall_config)
     plan = module.plan_uninstall(rex, uninstall_config, uninstall_link, baseline, installed_un)
+    module.validate_uninstall_plan(rex, uninstall_config, uninstall_link, plan)
     original_check = module.run_config_check
     module.run_config_check = lambda *a, **k: (_ for _ in ()).throw(
         module.InstallError("simulated final uninstall failure"))
@@ -543,6 +546,7 @@ with tempfile.TemporaryDirectory(prefix="pf installer ") as tmp:
     _, edit_baseline = module.run_config_check(rex, edit_config)
     edit_text = module.read_config(edit_config)
     edit_plan = module.plan_install(rex, edit_config, target, edit_link, edit_baseline, edit_text)
+    module.validate_install_plan(rex, edit_config, target, edit_link, edit_plan)
 
     def edit_and_fail(*args, **kwargs):
         edit_config.write_text(edit_config.read_text() + "-- external edit\n")
@@ -657,6 +661,7 @@ with tempfile.TemporaryDirectory(prefix="pf installer ") as tmp:
     replace_text = module.read_config(replace_config)
     replace_plan = module.plan_install(rex, replace_config, target, replace_link,
                                         replace_baseline, replace_text)
+    module.validate_install_plan(rex, replace_config, target, replace_link, replace_plan)
     other_target = base / "other module"
     other_target.mkdir()
 
@@ -687,11 +692,12 @@ with tempfile.TemporaryDirectory(prefix="pf installer ") as tmp:
     _, race_baseline = module.run_config_check(rex, rollback_race_config)
     race_text = module.read_config(rollback_race_config)
     race_plan = module.plan_install(rex, rollback_race_config, target, rollback_race_link,
-                                    race_baseline, race_text, validate=False)
+                                    race_baseline, race_text)
+    module.validate_install_plan(rex, rollback_race_config, target, rollback_race_link, race_plan)
     original_symlink = module.os.symlink
 
     def raced_symlink(source, destination):
-        rollback_race_config.write_text(race_plan["new_text"])
+        rollback_race_config.write_text(race_plan.new_text)
         raise FileExistsError("simulated racing install")
 
     module.os.symlink = raced_symlink
@@ -704,7 +710,7 @@ with tempfile.TemporaryDirectory(prefix="pf installer ") as tmp:
         raise AssertionError("expected simulated symlink race")
     finally:
         module.os.symlink = original_symlink
-    assert rollback_race_config.read_text() == race_plan["new_text"]
+    assert rollback_race_config.read_text() == race_plan.new_text
     print("PASS: failed symlink creation leaves a racing config write intact")
 
     # Binding order for the same chord is part of the effective keymap.
@@ -754,6 +760,7 @@ with tempfile.TemporaryDirectory(prefix="pf installer ") as tmp:
     _, changed_baseline = module.run_config_check(rex, changed_config)
     changed_plan = module.plan_uninstall(rex, changed_config, changed_link,
                                          changed_baseline, installed_changed)
+    module.validate_uninstall_plan(rex, changed_config, changed_link, changed_plan)
     other_link = base / "other link target"
     shutil.copytree(repo / "lua", other_link)
     changed_link.unlink()
@@ -779,5 +786,33 @@ with tempfile.TemporaryDirectory(prefix="pf installer ") as tmp:
     uninstalled_glue = glue_config.read_text()
     assert "-- first line without newline\nlocal later = true\n" == uninstalled_glue
     print("PASS: uninstall keeps a line boundary before appended text")
+
+    # Scanner bounds and chunk-boundary marker detection.
+    scan_dir = base / "scan"
+    scan_dir.mkdir()
+    boundary = scan_dir / "boundary.lua"
+    boundary.write_bytes(b"x" * 65530 + b"parfocal/action.lua\n")
+    assert module.file_mentions_parfocal(boundary, [module.MAX_CONFIG_SCAN_BYTES])
+    try:
+        module.file_mentions_parfocal(boundary, [16])
+    except module.InstallError as error:
+        assert "byte budget" in str(error)
+    else:
+        raise AssertionError("expected scan budget error")
+    broken = scan_dir / "broken"
+    broken.symlink_to(scan_dir / "missing")
+    try:
+        module.file_mentions_parfocal(broken, [module.MAX_CONFIG_SCAN_BYTES])
+    except module.InstallError as error:
+        assert "could not read config candidate" in str(error)
+    else:
+        raise AssertionError("expected unreadable candidate refusal")
+    try:
+        list(module.config_files_in(boundary, skip_dir=None))
+    except module.InstallError as error:
+        assert "dangling symlink" in str(error)
+    else:
+        raise AssertionError("expected dangling symlink refusal during scan")
+    print("PASS: installer scanner chunk boundary, budget, unreadable and dangling candidate")
 
 print("PASS: installer/uninstaller checks")

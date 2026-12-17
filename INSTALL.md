@@ -31,10 +31,18 @@ confirmation (or `--yes`) and before any file is written. If install reuses an
 existing correct module link, uninstall removes the config block but leaves
 that user-owned link in place.
 
+Validation runs your config with the same `rex` binary in `config check` and,
+during validation and final verification, briefly in isolated private servers
+with their own socket and state directory (never the account's server). Those
+servers inherit `HOME` and run the config again. Top-level side effects in
+`init.lua` and its `require`d modules therefore run more than once during
+validation; `--dry-run` does not run them. Keep `init.lua` side-effect-free or
+guard local actions.
+
 Pass `--yes` to apply without prompting in a non-interactive shell. It uses
 `rex` from `PATH` and this checkout's `lua/` directory by default; override
-with `--rex`, `--source`, `--config`, or `--dry-run`. A palette-only install
-adds no binding. Before updating or uninstalling, toggle Parfocal off in every
+with `--rex`, `--source` or `--config`; `--dry-run` only previews. A
+palette-only install adds no binding. Before updating or uninstalling, toggle Parfocal off in every
 managed tab and resolve pending recovery; reloading config does not stop a
 running listener. When ready, reload explicitly with
 `rex --autostart=false config reload` and verify actions and keymap.
@@ -186,10 +194,6 @@ Reloading does not stop a runner. Never delete guards or recovery records to
 force an update.
 
 The manual update, rollback and removal steps remain:
-
-Toggle off in every managed tab while active, unzoomed, unshared and tiled.
-Resolve pending recovery before changing code. Reloading does not stop a
-runner. Never delete guards or recovery records to force an update.
 
 - **Update:** verify the link and clean dedicated checkout, note `git rev-parse HEAD`,
   fetch and review the candidate. Skip if already pinned there. Test a separate

@@ -29,7 +29,7 @@ def exercise(sid, work, label):
 
     top = window()['focused_block_id']
     wid = window()['window_id']
-    lock = Path.home()/'Library/Caches/parfocal'/(sid+'-'+wid)
+    lock = Path.home()/'Library/Application Support/parfocal'/(sid+'-'+wid)
     assert not lock.exists()
     rex('split','-s',sid,'--split=below',*CHILD)
     time.sleep(.8)
