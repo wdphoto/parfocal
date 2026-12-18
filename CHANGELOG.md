@@ -7,6 +7,8 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [0.0.15] - 2026-12-17
+
 ### Fixed
 
 - Column requests survive transient pauses and report stale-request
@@ -221,7 +223,8 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - Geometry, lifecycle, mixed-stack and terminal workload tests, plus
   research on Rex compatibility, motion and module loading.
 
-[Unreleased]: https://github.com/wdphoto/parfocal/compare/v0.0.14...HEAD
+[Unreleased]: https://github.com/wdphoto/parfocal/compare/v0.0.15...HEAD
+[0.0.15]: https://github.com/wdphoto/parfocal/compare/v0.0.14...v0.0.15
 [0.0.14]: https://github.com/wdphoto/parfocal/compare/v0.0.6...v0.0.14
 [0.0.6]: https://github.com/wdphoto/parfocal/compare/v0.0.5...v0.0.6
 [0.0.5]: https://github.com/wdphoto/parfocal/compare/v0.0.2...v0.0.5
